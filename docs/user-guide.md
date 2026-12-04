@@ -113,6 +113,19 @@ configuration. Sources can be exported/imported as JSON, and you can copy
 another user's shared source configuration directly rather than
 re-entering it.
 
+**Moving in from another reader** — the **Import OPML** button accepts the
+subscription export of any other feed reader (Feedly, Inoreader,
+NetNewsWire, miniflux, …). Folders in the file are walked through but not
+retained, since Shoebill's categories are assigned per article by the LLM
+rather than per source; a feed listed in two folders is imported once.
+Feeds you're already subscribed to are skipped on the feed URL, not the
+label, so re-running an import after adding a few feeds elsewhere only
+adds what's new. **Export OPML** goes the other way, and covers RSS and
+Atom sources only — OPML outlines carry a feed URL and a name, with
+nowhere to put a subreddit's credentials, an IMAP mailbox, scraper
+selectors or an arXiv query. Use the JSON export to move those between
+Shoebill instances.
+
 An active source that hasn't fetched any new articles in the past 7
 days gets a **"No recent articles"** badge — a signal its feed may be
 broken, empty, or misconfigured (a brand-new source, or one with a

@@ -15,6 +15,26 @@ Sources with an identical `(source_type, config)` pair across different
 users are fetched once per cycle and fanned out to every subscriber — see
 {doc}`architecture`.
 
+## Bulk import and export
+
+| Route | Format | Covers |
+|---|---|---|
+| `GET /api/sources/export` | JSON | Every source type, losslessly (name, type, config, `is_active`, `fetch_interval`) |
+| `POST /api/sources/import` | JSON | Same; deduplicates on source **name** |
+| `GET /api/sources/export.opml` | OPML 2.0 | `rss` and `atom` only |
+| `POST /api/sources/import.opml` | OPML 2.0 | `rss` and `atom` only; deduplicates on feed **URL** |
+
+Use JSON to move a full configuration between Shoebill instances, and OPML
+to exchange subscriptions with any other feed reader. OPML is lossy by
+design: an outline carries a feed URL and a label and nothing else, so the
+remaining source types below have no representation in it and are skipped
+on export rather than emitted as outlines nothing could act on. Folder
+structure is dropped in both directions — most readers use nested outlines
+as user-assigned categories, while Shoebill's categories are LLM-assigned
+per article and bear no relation to which source an article came from.
+Nested outlines are still read on import, to any depth; only the grouping
+is discarded. See `backend/app/services/opml.py`.
+
 ## RSS / Atom
 
 ```{code-block} json

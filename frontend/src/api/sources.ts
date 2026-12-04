@@ -12,6 +12,15 @@ export const sourcesApi = {
   fetchAll: () => client.post("/sources/fetch-all").then((r) => r.data),
   export: () => client.get<SourceCreate[]>("/sources/export").then((r) => r.data),
   import: (data: SourceCreate[]) => client.post<Source[]>("/sources/import", data).then((r) => r.data),
+  // OPML is the interchange format every other reader speaks. Lossy by
+  // nature -- only rss/atom sources can be expressed -- so it sits beside
+  // the JSON pair above rather than replacing it.
+  exportOpml: () => client.get<string>("/sources/export.opml", { responseType: "text" }).then((r) => r.data),
+  importOpml: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return client.post<Source[]>("/sources/import.opml", form).then((r) => r.data);
+  },
   suggestScraperConfig: (url: string) =>
     client.post<ScraperSuggestion>("/sources/scraper/suggest", { url }, { timeout: 120_000 }).then((r) => r.data),
 };

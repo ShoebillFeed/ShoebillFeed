@@ -62,6 +62,14 @@ export function useImportSources() {
   });
 }
 
+export function useImportSourcesOpml() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (file: File) => sourcesApi.importOpml(file),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["sources"] }),
+  });
+}
+
 export function useToggleSourceActive() {
   const qc = useQueryClient();
   return useMutation({

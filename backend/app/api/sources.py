@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timedelta, timezone
-from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
@@ -146,6 +146,89 @@ def export_sources(db: Session = Depends(get_db), current_user: User = Depends(g
         for s in sources
     ]
     return JSONResponse(content=data, headers={"Content-Disposition": "attachment; filename=sources.json"})
+
+
+_MAX_OPML_BYTES = 5 * 1024 * 1024
+
+
+@router.get("/export.opml")
+def export_sources_opml(db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    """Export rss/atom sources as OPML, so another reader can read them.
+
+    Separate from /export rather than a query param on it: that one returns
+    JSON that round-trips every source type exactly, this one returns a
+    lossy interchange format covering only the two types OPML can express.
+    See services/opml.py for why the rest are skipped.
+    """
+    from app.services.opml import build_opml
+
+    sources = db.scalars(
+        select(Source).where(Source.user_id == current_user.id).order_by(Source.created_at)
+    ).all()
+    return Response(
+        content=build_opml(sources),
+        media_type="text/x-opml",
+        headers={"Content-Disposition": "attachment; filename=shoebill-subscriptions.opml"},
+    )
+
+
+@router.post("/import.opml", response_model=list[SourceOut], status_code=201)
+async def import_sources_opml(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Import feeds from another reader's OPML export.
+
+    Deduplicates on the feed URL, not the name the way /import does: the
+    same feed arriving under a different label is still the same feed, and
+    an OPML file's labels are whatever the previous reader happened to show.
+    Already-subscribed feeds are skipped rather than erroring, so re-running
+    an import after adding a few feeds elsewhere does the obvious thing.
+    """
+    from app.services.opml import OPMLParseError, parse_opml
+
+    raw = await file.read()
+    if not raw:
+        raise HTTPException(status_code=422, detail="The uploaded file is empty")
+    if len(raw) > _MAX_OPML_BYTES:
+        raise HTTPException(status_code=413, detail="OPML file is too large")
+
+    try:
+        feeds = parse_opml(raw)
+    except OPMLParseError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    if not feeds:
+        raise HTTPException(status_code=422, detail="No feeds found in that OPML file")
+
+    existing_urls = {
+        (s.config or {}).get("url", "").strip().lower()
+        for s in db.scalars(
+            select(Source).where(
+                Source.user_id == current_user.id,
+                Source.source_type.in_(("rss", "atom")),
+            )
+        ).all()
+    }
+    existing_urls.discard("")
+
+    created = []
+    for feed in feeds:
+        if feed.url.lower() in existing_urls:
+            continue
+        existing_urls.add(feed.url.lower())
+        source = Source(
+            user_id=current_user.id,
+            name=feed.name,
+            source_type=feed.source_type,
+            config={"url": feed.url},
+        )
+        db.add(source)
+        db.flush()
+        created.append(source)
+    db.commit()
+    return [_with_count(db, s) for s in created]
 
 
 @router.post("/import", response_model=list[SourceOut], status_code=201)

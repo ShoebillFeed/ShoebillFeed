@@ -3,20 +3,24 @@ import { Plus, Trash2, Play, Pencil, RefreshCw, Download, Upload, Search, AlertT
 import { useTranslation } from "react-i18next";
 import { useToast } from "../ui/Toaster";
 import { Accordion } from "../ui/Accordion";
-import { useSources, useDeleteSource, useFetchSource, useImportSources, useToggleSourceActive, useSharedSources, useAdoptSource } from "../../hooks/useSources";
+import { useSources, useDeleteSource, useFetchSource, useImportSources, useImportSourcesOpml, useToggleSourceActive, useSharedSources, useAdoptSource } from "../../hooks/useSources";
 import { sourcesApi } from "../../api/sources";
 import SourceForm from "./SourceForm";
 import type { Source } from "../../types/source";
 import { formatDistanceToNow } from "date-fns";
 
-function downloadJson(data: unknown, filename: string) {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+function downloadText(text: string, filename: string, type: string) {
+  const blob = new Blob([text], { type });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+function downloadJson(data: unknown, filename: string) {
+  downloadText(JSON.stringify(data, null, 2), filename, "application/json");
 }
 
 export default function SourcesPanel() {
@@ -28,6 +32,7 @@ export default function SourcesPanel() {
   const deleteSource = useDeleteSource();
   const fetchSource = useFetchSource();
   const importSources = useImportSources();
+  const importOpml = useImportSourcesOpml();
   const toggleActive = useToggleSourceActive();
   const adoptSource = useAdoptSource();
   const [showForm, setShowForm] = useState(false);
@@ -45,6 +50,30 @@ export default function SourcesPanel() {
   const handleExport = async () => {
     const data = await sourcesApi.export();
     downloadJson(data, "sources.json");
+  };
+
+  const handleExportOpml = async () => {
+    const xml = await sourcesApi.exportOpml();
+    downloadText(xml, "shoebill-subscriptions.opml", "text/x-opml");
+  };
+
+  const handleImportOpml = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    // Parsed server-side, unlike the JSON import: OPML's nesting, duplicate
+    // feeds and type quirks are already handled in services/opml.py, and
+    // re-implementing that in the browser would be a second place to get
+    // it wrong.
+    importOpml.mutate(file, {
+      onSuccess: (created) =>
+        toast.success(
+          created.length
+            ? t("sources.opmlImported", { count: created.length })
+            : t("sources.opmlNothingNew"),
+        ),
+      onError: () => toast.error(t("sources.opmlInvalid")),
+    });
   };
 
   const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -83,6 +112,26 @@ export default function SourcesPanel() {
             >
               <Upload size={13} /> {t("common.import")}
               <input type="file" accept=".json" className="hidden" onChange={handleImport} />
+            </label>
+            <button
+              onClick={handleExportOpml}
+              title={t("sources.opmlExportTitle")}
+              className="flex items-center gap-1.5 px-2.5 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors text-gray-600 dark:text-gray-400"
+            >
+              <Download size={13} /> {t("sources.opmlExport")}
+            </button>
+            <label
+              title={t("sources.opmlImportTitle")}
+              className="flex items-center gap-1.5 px-2.5 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors text-gray-600 dark:text-gray-400 cursor-pointer"
+            >
+              {importOpml.isPending ? <RefreshCw size={13} className="animate-spin" /> : <Upload size={13} />}
+              {t("sources.opmlImport")}
+              <input
+                type="file"
+                accept=".opml,.xml,text/x-opml,application/xml,text/xml"
+                className="hidden"
+                onChange={handleImportOpml}
+              />
             </label>
             <button
               onClick={() => { setEditing(null); setShowForm(true); }}
