@@ -51,7 +51,23 @@ def test_exposes_the_flags_a_toggle_client_needs_to_pre_check(auth_client, clust
     body = auth_client.get(f"/api/clusters/{cluster_with_items.id}").json()
     assert body["is_read"] is False
     assert body["is_relevant"] is False
+    assert body["is_disliked"] is False
     assert body["read_later"] is False
+
+
+def test_dislike_persists_is_disliked(auth_client, cluster_with_items):
+    # The frontend's ClusterCard reads cluster.is_disliked to fill the
+    # downvote icon. Before migration 0058 the column did not exist, so the
+    # optimistic update lit the button up and the next refetch silently
+    # reverted it.
+    resp = auth_client.patch(f"/api/clusters/{cluster_with_items.id}/dislike")
+    assert resp.status_code == 200
+    assert resp.json()["is_disliked"] is True
+    assert resp.json()["is_read"] is True
+    assert resp.json()["is_relevant"] is False
+
+    # Survives a round-trip, not just echoed back from the mutating call.
+    assert auth_client.get(f"/api/clusters/{cluster_with_items.id}").json()["is_disliked"] is True
 
 
 def test_reflects_a_toggle_so_a_second_call_can_be_skipped(auth_client, cluster_with_items):

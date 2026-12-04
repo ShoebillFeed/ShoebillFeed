@@ -33,8 +33,10 @@ def _make_item(db_session, source, user_id, *, is_relevant=False, is_disliked=Fa
     return item
 
 
-def _make_cluster(db_session, user_id, *, is_relevant=False, is_read=False):
-    cluster = NewsCluster(user_id=user_id, title="Cluster", is_relevant=is_relevant, is_read=is_read)
+def _make_cluster(db_session, user_id, *, is_relevant=False, is_read=False, is_disliked=False):
+    cluster = NewsCluster(
+        user_id=user_id, title="Cluster", is_relevant=is_relevant, is_read=is_read, is_disliked=is_disliked
+    )
     db_session.add(cluster)
     db_session.flush()
     return cluster
@@ -191,11 +193,9 @@ class TestSourceSignalQualityClusterCredit:
         assert by_name["A"]["read"] == 0.5
         assert by_name["B"]["read"] == 0.5
 
-    def test_a_cluster_can_never_contribute_dislike_credit(self, auth_client, db_session):
-        # NewsCluster has no is_disliked concept at all -- dislike_cluster()
-        # only ever sets is_read/is_relevant (api/clusters.py) -- so even a
-        # cluster marked not-relevant (the closest thing to "disliked" a
-        # cluster has) must never show up as a disliked count.
+    def test_a_merely_unread_cluster_contributes_no_dislike_credit(self, auth_client, db_session):
+        # "not relevant" is the default state of every cluster, not a verdict.
+        # Only an explicit is_disliked (set by dislike_cluster) counts.
         user = auth_client.current_user
         source = _make_source(db_session, user.id)
         cluster = _make_cluster(db_session, user.id, is_relevant=False, is_read=True)
@@ -204,6 +204,47 @@ class TestSourceSignalQualityClusterCredit:
 
         row = _by_name(_get(auth_client))["Feed"]
         assert row["disliked"] == 0
+
+    def test_cluster_dislike_credit_splits_the_same_way(self, auth_client, db_session):
+        # Migration 0058 gave NewsCluster its own is_disliked, so a clustered
+        # story's dislike is attributable; it splits 1/N like relevant/read.
+        user = auth_client.current_user
+        a = _make_source(db_session, user.id, name="A")
+        b = _make_source(db_session, user.id, name="B")
+        cluster = _make_cluster(db_session, user.id, is_disliked=True, is_read=True)
+        _make_item(db_session, a, user.id, cluster_id=cluster.id)
+        _make_item(db_session, b, user.id, cluster_id=cluster.id)
+        db_session.commit()
+
+        by_name = _by_name(_get(auth_client))
+        assert by_name["A"]["disliked"] == 0.5
+        assert by_name["B"]["disliked"] == 0.5
+
+    def test_cluster_dislike_credit_sums_to_one_across_member_sources(self, auth_client, db_session):
+        user = auth_client.current_user
+        sources = [_make_source(db_session, user.id, name=f"S{i}") for i in range(4)]
+        cluster = _make_cluster(db_session, user.id, is_disliked=True)
+        for s in sources:
+            _make_item(db_session, s, user.id, cluster_id=cluster.id)
+        db_session.commit()
+
+        by_name = _by_name(_get(auth_client))
+        total = sum(by_name[f"S{i}"]["disliked"] for i in range(4))
+        assert round(total, 2) == 1.0
+
+    def test_standalone_and_clustered_dislike_credit_combine(self, auth_client, db_session):
+        user = auth_client.current_user
+        a = _make_source(db_session, user.id, name="A")
+        b = _make_source(db_session, user.id, name="B")
+        _make_item(db_session, a, user.id, is_disliked=True, is_read=True)  # standalone: full credit
+        cluster = _make_cluster(db_session, user.id, is_disliked=True)
+        _make_item(db_session, a, user.id, cluster_id=cluster.id)
+        _make_item(db_session, b, user.id, cluster_id=cluster.id)
+        db_session.commit()
+
+        by_name = _by_name(_get(auth_client))
+        assert by_name["A"]["disliked"] == 1.5  # 1.0 standalone + 0.5 from the cluster
+        assert by_name["B"]["disliked"] == 0.5
 
     def test_standalone_and_clustered_credit_combine_for_the_same_source(self, auth_client, db_session):
         user = auth_client.current_user

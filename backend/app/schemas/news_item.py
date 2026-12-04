@@ -71,6 +71,7 @@ class NewsClusterOut(BaseModel):
     is_read: bool
     last_read_at: datetime | None = None
     is_relevant: bool
+    is_disliked: bool = False
     read_later: bool
     llm_processed: bool
     llm_provider: str | None = None

@@ -654,7 +654,7 @@ function SourceSignalQualityChart({ days }: { days: number }) {
                 <TooltipRow
                   color="#ef4444"
                   name={t("stats.signalDisliked")}
-                  value={`${d.dislike_rate.toFixed(0)}% (${t("stats.categoryTrendRawCount", { count: d.disliked, total: d.total })})`}
+                  value={`${d.dislike_rate.toFixed(0)}% (${t("stats.categoryTrendRawCount", { count: fmtCredit(d.disliked), total: d.total })})`}
                 />
                 <TooltipRow name={t("stats.signalRead")} value={`${fmtCredit(d.read)} / ${d.total}`} />
               </TooltipBox>

@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import Text, Boolean, SmallInteger, DateTime, ForeignKey, String, func, ARRAY, Table, Column, Index  # noqa: F401
+from sqlalchemy import Text, Boolean, SmallInteger, DateTime, ForeignKey, String, func, text, ARRAY, Table, Column, Index  # noqa: F401
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database import Base
@@ -34,6 +34,7 @@ class NewsCluster(Base):
     is_read: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     last_read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     is_relevant: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    is_disliked: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=text("false"))
     read_later: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     llm_processed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     llm_provider: Mapped[str | None] = mapped_column(String(64), nullable=True)

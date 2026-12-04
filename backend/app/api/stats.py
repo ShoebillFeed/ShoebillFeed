@@ -368,27 +368,24 @@ def source_signal_quality(
     measures raw volume. `total` counts every NewsItem from a source in the
     window, whether standalone or a cluster member.
 
-    `disliked` can only ever come from standalone items: NewsCluster has no
-    is_disliked concept at all (see api/clusters.py::dislike_cluster, which
-    only ever sets is_read/is_relevant), so a clustered item's dislike has
-    nowhere to be attributed -- a real, unfixable-without-a-schema-change
-    gap, not an oversight.
-
-    `relevant`/`read` are trickier. Marking a *cluster* relevant/read only
+    `relevant`/`read`/`disliked` are trickier. Marking a *cluster* relevant/read only
     ever touches NewsCluster.is_relevant/is_read (clusters.py) -- the member
     NewsItem rows' own flags are never set, and there's no per-member-item
     UI action that could set them either (a cluster card only exposes one
-    relevance/read toggle for the whole story). Counting each item's own
-    flag would silently exclude every clustered story from the numerator
+    relevance/read/dislike toggle for the whole story). Counting each item's
+    own flag would silently exclude every clustered story from the numerator
     while `total` still counts it, deflating the rate for sources whose
     stories are frequently multi-source clusters. But crediting the *full*
     cluster verdict to every member source would over-count the other way --
     one upvote on a 5-source cluster would look like 5 independent
-    endorsements. Splits the credit instead: each cluster's relevant/read
-    verdict contributes 1/N to each of its N *distinct* member sources, so
-    one user action always sums to exactly 1.0 of credit across however many
-    sources actually covered that story -- fair for both a single-source
-    scoop and a widely-syndicated story.
+    endorsements. Splits the credit instead: each cluster's
+    relevant/read/disliked verdict contributes 1/N to each of its N
+    *distinct* member sources, so one user action always sums to exactly 1.0
+    of credit across however many sources actually covered that story --
+    fair for both a single-source scoop and a widely-syndicated story.
+    `disliked` is therefore fractional too, as of migration 0058 adding
+    NewsCluster.is_disliked; before that a clustered story's dislike had
+    nowhere to be attributed at all and was silently dropped.
 
     Sorted by total desc, same as by-source, so the busiest sources lead;
     the frontend is free to re-sort by rate."""
@@ -421,7 +418,7 @@ def source_signal_quality(
             "source_type": r.source_type,
             "total": r.total,
             "relevant": float(r.relevant or 0),
-            "disliked": int(r.disliked or 0),
+            "disliked": float(r.disliked or 0),
             "read": float(r.read or 0),
         }
         for r in rows
@@ -436,6 +433,7 @@ def source_signal_quality(
             NewsItem.source_id,
             NewsCluster.is_relevant,
             NewsCluster.is_read,
+            NewsCluster.is_disliked,
         )
         .join(NewsCluster, NewsCluster.id == NewsItem.cluster_id)
         .where(
@@ -447,15 +445,15 @@ def source_signal_quality(
     ).all()
 
     sources_by_cluster: dict[str, set[str]] = {}
-    cluster_flags: dict[str, tuple[bool, bool]] = {}
+    cluster_flags: dict[str, tuple[bool, bool, bool]] = {}
     for r in pair_rows:
         cid = str(r.cluster_id)
         sources_by_cluster.setdefault(cid, set()).add(str(r.source_id))
-        cluster_flags[cid] = (bool(r.is_relevant), bool(r.is_read))
+        cluster_flags[cid] = (bool(r.is_relevant), bool(r.is_read), bool(r.is_disliked))
 
     for cid, source_ids in sources_by_cluster.items():
-        is_relevant, is_read = cluster_flags[cid]
-        if not (is_relevant or is_read):
+        is_relevant, is_read, is_disliked = cluster_flags[cid]
+        if not (is_relevant or is_read or is_disliked):
             continue
         share = 1.0 / len(source_ids)
         for sid in source_ids:
@@ -466,9 +464,16 @@ def source_signal_quality(
                 entry["relevant"] += share
             if is_read:
                 entry["read"] += share
+            if is_disliked:
+                entry["disliked"] += share
 
     return [
-        {**source_map[sid], "relevant": round(source_map[sid]["relevant"], 2), "read": round(source_map[sid]["read"], 2)}
+        {
+            **source_map[sid],
+            "relevant": round(source_map[sid]["relevant"], 2),
+            "read": round(source_map[sid]["read"], 2),
+            "disliked": round(source_map[sid]["disliked"], 2),
+        }
         for sid in source_order
     ]
 

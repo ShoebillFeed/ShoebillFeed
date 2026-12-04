@@ -86,6 +86,7 @@ def dislike_cluster(cluster_id: uuid.UUID, db: Session = Depends(get_db), curren
     was_relevant = cluster.is_relevant
     cluster.is_read = True
     cluster.is_relevant = False
+    cluster.is_disliked = True
     db.commit()
     if cluster.extracted_keywords:
         apply_keyword_penalty(db, cluster.extracted_keywords, current_user.id)
