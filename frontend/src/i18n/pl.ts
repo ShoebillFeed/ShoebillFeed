@@ -109,6 +109,7 @@ const pl = {
     markUnread: "Oznacz jako nieprzeczytane",
     share: "Udostępnij",
     copied: "Skopiowano!",
+    reprocess: "Ponów analizę LLM",
     impactScore: "Ocena wpływu",
     delete: "Usuń",
   },

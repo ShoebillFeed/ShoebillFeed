@@ -109,6 +109,7 @@ const uk = {
     markUnread: "Позначити як непрочитане",
     share: "Поділитись",
     copied: "Скопійовано!",
+    reprocess: "Повторити аналіз LLM",
     impactScore: "Оцінка впливу",
     delete: "Видалити",
   },

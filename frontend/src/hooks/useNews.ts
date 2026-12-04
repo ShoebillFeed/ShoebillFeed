@@ -155,6 +155,24 @@ export function useDeleteNewsItem() {
   });
 }
 
+export function useReprocessItem() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: newsApi.reprocess,
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey: ["news", "infinite"] });
+      const ctx = snapshotInfinite(qc);
+      // The endpoint clears llm_processed and re-queues the item, so the
+      // card should immediately fall back to its "processing" state rather
+      // than keep showing the stale abstract it was reprocessed to replace.
+      patchInfiniteItem(qc, id, (item) => ({ ...item, llm_processed: false }));
+      return ctx;
+    },
+    onError: (_err, _id, ctx) => restoreSnapshots(qc, ctx),
+    onSettled: () => invalidateFeeds(qc),
+  });
+}
+
 export function useDislikeItem() {
   const qc = useQueryClient();
   return useMutation({

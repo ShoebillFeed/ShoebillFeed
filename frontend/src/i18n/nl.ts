@@ -108,6 +108,7 @@ const nl = {
     markUnread: "Markeren als ongelezen",
     share: "Delen",
     copied: "Gekopieerd!",
+    reprocess: "LLM-analyse opnieuw uitvoeren",
     impactScore: "Impactscore",
     delete: "Verwijderen",
   },

@@ -109,6 +109,7 @@ const cs = {
     impactScore: "Skóre dopadu",
     share: "Sdílet",
     copied: "Zkopírováno!",
+    reprocess: "Spustit analýzu LLM znovu",
     delete: "Smazat",
   },
   cluster: {

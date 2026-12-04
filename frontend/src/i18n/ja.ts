@@ -109,6 +109,7 @@ const ja = {
     impactScore: "影響スコア",
     share: "共有",
     copied: "コピーしました！",
+    reprocess: "LLM 分析を再実行",
     delete: "削除",
   },
   cluster: {

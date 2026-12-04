@@ -109,6 +109,7 @@ const de = {
     impactScore: "Wirkungsbewertung",
     share: "Teilen",
     copied: "Kopiert!",
+    reprocess: "LLM-Analyse erneut ausführen",
     delete: "Löschen",
   },
   cluster: {

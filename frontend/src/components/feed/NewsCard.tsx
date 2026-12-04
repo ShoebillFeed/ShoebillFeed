@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { ArrowBigUp, ArrowBigDown, TrendingUp, Bookmark, Check, ExternalLink, Trash2, Share2, CheckCheck } from "lucide-react";
+import { ArrowBigUp, ArrowBigDown, TrendingUp, Bookmark, Check, ExternalLink, Trash2, Share2, CheckCheck, RefreshCw } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { useTranslation } from "react-i18next";
 import { cn } from "../../lib/utils";
@@ -10,6 +10,7 @@ import {
   useToggleReadLater,
   useDeleteNewsItem,
   useDislikeItem,
+  useReprocessItem,
 } from "../../hooks/useNews";
 import { sourceTypeIcon } from "../../lib/sourceTypeIcon";
 import { LLMInfoIcon } from "./LLMInfoIcon";
@@ -24,6 +25,7 @@ export default function NewsCard({ item }: { item: NewsItem }) {
   const toggleReadLater = useToggleReadLater();
   const deleteItem = useDeleteNewsItem();
   const dislikeItem = useDislikeItem();
+  const reprocessItem = useReprocessItem();
 
 
   useEffect(() => {
@@ -251,6 +253,18 @@ export default function NewsCard({ item }: { item: NewsItem }) {
 
           <ActionButton
             active={false}
+            activeColor="text-blue-400"
+            inactiveColor={hasImage ? "text-white/50 hover:text-white" : undefined}
+            onClick={() => reprocessItem.mutate(item.id)}
+            disabled={!item.llm_processed}
+            title={t("card.reprocess")}
+            className="ml-1"
+          >
+            <RefreshCw size={13} className={cn(!item.llm_processed && "animate-spin")} />
+          </ActionButton>
+
+          <ActionButton
+            active={false}
             activeColor="text-red-400"
             inactiveColor={hasImage ? "text-white/50 hover:text-red-400" : "hover:text-red-400"}
             onClick={() => deleteItem.mutate(item.id)}
@@ -273,6 +287,7 @@ function ActionButton({
   onClick,
   title,
   className,
+  disabled,
 }: {
   children: React.ReactNode;
   active: boolean;
@@ -281,17 +296,20 @@ function ActionButton({
   onClick: () => void;
   title: string;
   className?: string;
+  disabled?: boolean;
 }) {
   return (
     <button
       onClick={onClick}
       title={title}
       aria-label={title}
+      disabled={disabled}
       className={cn(
         "p-2.5 rounded transition-colors",
         active
           ? activeColor
           : inactiveColor ?? "text-gray-400 hover:text-gray-600 dark:hover:text-gray-300",
+        disabled && "opacity-40 cursor-not-allowed",
         className
       )}
     >

@@ -108,6 +108,7 @@ const ro = {
     markUnread: "Marcați ca necitit",
     share: "Distribuie",
     copied: "Copiat!",
+    reprocess: "Reia analiza LLM",
     impactScore: "Scor de impact",
     delete: "Ștergere",
   },

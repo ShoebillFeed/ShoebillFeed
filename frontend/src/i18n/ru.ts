@@ -109,6 +109,7 @@ const ru = {
     markUnread: "Отметить как непрочитанное",
     share: "Поделиться",
     copied: "Скопировано!",
+    reprocess: "Повторить анализ LLM",
     impactScore: "Оценка влияния",
     delete: "Удалить",
   },

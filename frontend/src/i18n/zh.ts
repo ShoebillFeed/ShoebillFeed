@@ -109,6 +109,7 @@ const zh = {
     impactScore: "影响评分",
     share: "分享",
     copied: "已复制！",
+    reprocess: "重新运行 LLM 分析",
     delete: "删除",
   },
   cluster: {

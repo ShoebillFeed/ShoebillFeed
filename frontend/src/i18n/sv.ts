@@ -109,6 +109,7 @@ const sv = {
     impactScore: "Påverkanspoäng",
     share: "Dela",
     copied: "Kopierat!",
+    reprocess: "Kör LLM-analysen igen",
     delete: "Ta bort",
   },
   cluster: {

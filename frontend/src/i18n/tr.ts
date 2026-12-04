@@ -108,6 +108,7 @@ const tr = {
     impactScore: "Etki puanı",
     share: "Paylaş",
     copied: "Kopyalandı!",
+    reprocess: "LLM analizini yeniden çalıştır",
     delete: "Sil",
     dislike: "İlgilenmiyorum — gizle ve öğren",
   },

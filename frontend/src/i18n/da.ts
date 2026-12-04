@@ -109,6 +109,7 @@ const da = {
     impactScore: "Indvirkningsscore",
     share: "Del",
     copied: "Kopieret!",
+    reprocess: "Kør LLM-analysen igen",
     delete: "Slet",
   },
   cluster: {

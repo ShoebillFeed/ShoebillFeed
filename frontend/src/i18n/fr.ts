@@ -108,6 +108,7 @@ const fr = {
     markUnread: "Marquer comme non lu",
     share: "Partager",
     copied: "Copié!",
+    reprocess: "Relancer l'analyse LLM",
     impactScore: "Score d'impact",
     delete: "Supprimer",
   },

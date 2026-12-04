@@ -109,6 +109,7 @@ const en = {
     impactScore: "Impact score",
     share: "Share",
     copied: "Copied!",
+    reprocess: "Re-run LLM analysis",
     delete: "Delete",
   },
   cluster: {

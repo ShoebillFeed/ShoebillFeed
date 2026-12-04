@@ -109,6 +109,7 @@ const hu = {
     impactScore: "Hatáspontszám",
     share: "Megosztás",
     copied: "Másolva!",
+    reprocess: "LLM-elemzés újrafuttatása",
     delete: "Törlés",
   },
   cluster: {

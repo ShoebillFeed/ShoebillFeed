@@ -109,6 +109,7 @@ const ko = {
     impactScore: "영향 점수",
     share: "공유",
     copied: "복사됨!",
+    reprocess: "LLM 분석 다시 실행",
     delete: "삭제",
   },
   cluster: {

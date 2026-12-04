@@ -109,6 +109,7 @@ const fi = {
     impactScore: "Vaikutuspistemäärä",
     share: "Jaa",
     copied: "Kopioitu!",
+    reprocess: "Suorita LLM-analyysi uudelleen",
     delete: "Poista",
   },
   cluster: {

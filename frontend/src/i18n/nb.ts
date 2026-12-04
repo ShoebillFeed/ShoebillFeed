@@ -109,6 +109,7 @@ const nb = {
     impactScore: "Innvirkningspoeng",
     share: "Del",
     copied: "Kopiert!",
+    reprocess: "Kjør LLM-analysen på nytt",
     delete: "Slett",
   },
   cluster: {
