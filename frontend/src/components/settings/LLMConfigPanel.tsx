@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { CheckCircle, XCircle, Loader } from "lucide-react";
+import { CheckCircle, XCircle, Loader, Hourglass } from "lucide-react";
+import { formatDistanceToNowStrict } from "date-fns";
 import { useTranslation } from "react-i18next";
 import client from "../../api/client";
 import { Accordion } from "../ui/Accordion";
@@ -37,6 +38,13 @@ interface LLMUsage {
   models: ModelUsage[];
 }
 
+interface ProcessingBacklog {
+  items: number;
+  clusters: number;
+  total: number;
+  oldest_unprocessed_at: string | null;
+}
+
 interface TTSHealth {
   provider: string;
   healthy: boolean;
@@ -62,6 +70,7 @@ export default function LLMConfigPanel() {
   const [health, setHealth] = useState<Health | null>(null);
   const [ttsHealth, setTtsHealth] = useState<TTSHealth | null>(null);
   const [usage, setUsage] = useState<LLMUsage | null>(null);
+  const [backlog, setBacklog] = useState<ProcessingBacklog | null>(null);
   const [healthLoading, setHealthLoading] = useState(false);
 
   const checkHealth = async () => {
@@ -74,14 +83,16 @@ export default function LLMConfigPanel() {
       // unreachable TTS host must not also discard a perfectly good
       // /settings/health result (and, now that this runs unattended on
       // mount, must not surface as an unhandled rejection either).
-      const [healthResp, ttsResp, usageResp] = await Promise.allSettled([
+      const [healthResp, ttsResp, usageResp, backlogResp] = await Promise.allSettled([
         client.get<Health>("/settings/health"),
         client.get<TTSHealth>("/settings/podcast-health"),
         client.get<LLMUsage>("/settings/llm-usage"),
+        client.get<ProcessingBacklog>("/settings/processing-backlog"),
       ]);
       if (healthResp.status === "fulfilled") setHealth(healthResp.value.data);
       if (ttsResp.status === "fulfilled") setTtsHealth(ttsResp.value.data);
       if (usageResp.status === "fulfilled") setUsage(usageResp.value.data);
+      if (backlogResp.status === "fulfilled") setBacklog(backlogResp.value.data);
     } finally {
       setHealthLoading(false);
     }
@@ -226,11 +237,52 @@ export default function LLMConfigPanel() {
                 detail={ttsHealth.base_url ?? undefined}
               />
             )}
+            {backlog && <BacklogRow backlog={backlog} />}
           </div>
         ) : healthLoading ? (
           <p className="text-sm text-gray-400">{t("common.loading")}</p>
         ) : null}
       </Accordion>
+    </div>
+  );
+}
+
+// Not a HealthRow: a backlog is a quantity, not an up/down verdict, and
+// there is no threshold the app could honestly call "unhealthy" -- a busy
+// feed legitimately sits at a few hundred. Processing is LIFO, so the age of
+// the oldest waiting entry is the part worth reading (see
+// api/settings.py::get_processing_backlog); it only renders once something
+// is actually waiting.
+function BacklogRow({ backlog }: { backlog: ProcessingBacklog }) {
+  const { t } = useTranslation();
+  const waiting = backlog.total > 0;
+  return (
+    <div
+      className="flex items-center gap-3 p-3 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg"
+      title={t("llm.processingHint")}
+    >
+      <Hourglass size={16} className={waiting ? "text-amber-500 shrink-0" : "text-green-500 shrink-0"} />
+      <div className="min-w-0">
+        <span className="text-sm font-medium">{t("llm.processingBacklog")}</span>
+        {waiting && backlog.oldest_unprocessed_at && (
+          <p className="text-xs text-gray-400">
+            {t("llm.processingOldest", {
+              age: formatDistanceToNowStrict(new Date(backlog.oldest_unprocessed_at), { addSuffix: true }),
+            })}
+          </p>
+        )}
+      </div>
+      <span
+        className={`ml-auto shrink-0 text-xs font-medium px-1.5 py-0.5 rounded tabular-nums ${
+          waiting
+            ? "bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300"
+            : "bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-300"
+        }`}
+      >
+        {waiting
+          ? t("llm.processingWaiting", { count: backlog.total })
+          : t("llm.processingEmpty")}
+      </span>
     </div>
   );
 }

@@ -1,15 +1,17 @@
 import redis as redis_lib
 from fastapi import APIRouter, Depends, Request
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_db, get_current_user
 from app.config import get_settings
+from app.models.news_cluster import NewsCluster
+from app.models.news_item import NewsItem
 from app.models.user import User
 from app.models.user_settings import UserSettings
 from app.schemas.news_item import (
     HealthOut, LLMConfigOut, LLMConfigUpdate, LLMUsageOut, ModelUsageOut,
-    ProviderInfo, ProviderHealth, TTSHealthOut,
+    ProcessingBacklogOut, ProviderInfo, ProviderHealth, TTSHealthOut,
 )
 from app.schemas.user_settings import UserSettingsOut, UserSettingsUpdate
 from app.services.llm.factory import get_llm_provider
@@ -165,6 +167,63 @@ def get_llm_usage():
             ModelUsageOut(model=model, hour=c["hour"], day=c["day"])
             for model, c in counts.items()
         ]
+    )
+
+
+@router.get("/processing-backlog", response_model=ProcessingBacklogOut)
+def get_processing_backlog(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """How many of this user's items/clusters are still waiting for the LLM.
+
+    Sits next to /llm-usage because the two answer halves of the same
+    question: usage is what the models got through, this is what is still
+    queued behind them. Scoped to the current user, like every other
+    per-user count in the app -- a shared source's items are fanned out per
+    user, so a global number would not mean anything to any one reader.
+
+    The oldest timestamp matters more than the count. Processing is LIFO, so
+    the tail is what starves; see tasks/process_tasks.py::unprocessed_item_ids.
+    """
+    item_count = db.scalar(
+        select(func.count(NewsItem.id)).where(
+            NewsItem.llm_processed == False,  # noqa: E712
+            NewsItem.cluster_id == None,  # noqa: E711
+            NewsItem.user_id == current_user.id,
+        )
+    ) or 0
+    cluster_count = db.scalar(
+        select(func.count(NewsCluster.id)).where(
+            NewsCluster.llm_processed == False,  # noqa: E712
+            NewsCluster.user_id == current_user.id,
+        )
+    ) or 0
+
+    # Two separate MINs rather than a UNION: NewsCluster has no fetched_at,
+    # and created_at (when clustering first grouped the story) is the
+    # closest equivalent -- the same substitution unprocessed_cluster_ids
+    # makes for its ORDER BY.
+    oldest_item = db.scalar(
+        select(func.min(NewsItem.fetched_at)).where(
+            NewsItem.llm_processed == False,  # noqa: E712
+            NewsItem.cluster_id == None,  # noqa: E711
+            NewsItem.user_id == current_user.id,
+        )
+    )
+    oldest_cluster = db.scalar(
+        select(func.min(NewsCluster.created_at)).where(
+            NewsCluster.llm_processed == False,  # noqa: E712
+            NewsCluster.user_id == current_user.id,
+        )
+    )
+    candidates = [t for t in (oldest_item, oldest_cluster) if t is not None]
+
+    return ProcessingBacklogOut(
+        items=item_count,
+        clusters=cluster_count,
+        total=item_count + cluster_count,
+        oldest_unprocessed_at=min(candidates) if candidates else None,
     )
 
 

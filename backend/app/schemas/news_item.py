@@ -134,6 +134,23 @@ class LLMUsageOut(BaseModel):
     models: list[ModelUsageOut]
 
 
+class ProcessingBacklogOut(BaseModel):
+    """How much is waiting on the concurrency-1 `process` queue.
+
+    Processing is LIFO (newest first), which is what keeps this morning's
+    news ahead of yesterday's leftovers -- but it means a backlog that grows
+    faster than throughput never drains its tail. Nothing in the app
+    reported that before, so the one documented symptom of the tradeoff was
+    invisible. `oldest_unprocessed_at` is the real signal: a count that
+    hovers is fine, a count whose oldest entry keeps receding is starvation.
+    """
+
+    items: int
+    clusters: int
+    total: int
+    oldest_unprocessed_at: datetime | None = None
+
+
 class TTSHealthOut(BaseModel):
     provider: str  # "piper" or "network"
     healthy: bool
