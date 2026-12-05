@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CheckCircle, XCircle, Loader, Hourglass } from "lucide-react";
+import { CheckCircle, XCircle, Loader, Hourglass, Boxes } from "lucide-react";
 import { formatDistanceToNowStrict } from "date-fns";
 import { useTranslation } from "react-i18next";
 import client from "../../api/client";
@@ -45,6 +45,16 @@ interface ProcessingBacklog {
   oldest_unprocessed_at: string | null;
 }
 
+interface EmbeddingHealth {
+  configured: boolean;
+  model: string | null;
+  healthy: boolean;
+  expected_dimensions: number;
+  dimensions: number | null;
+  dimension_mismatch: boolean;
+  error: string | null;
+}
+
 interface TTSHealth {
   provider: string;
   healthy: boolean;
@@ -71,6 +81,7 @@ export default function LLMConfigPanel() {
   const [ttsHealth, setTtsHealth] = useState<TTSHealth | null>(null);
   const [usage, setUsage] = useState<LLMUsage | null>(null);
   const [backlog, setBacklog] = useState<ProcessingBacklog | null>(null);
+  const [embedding, setEmbedding] = useState<EmbeddingHealth | null>(null);
   const [healthLoading, setHealthLoading] = useState(false);
 
   const checkHealth = async () => {
@@ -83,16 +94,19 @@ export default function LLMConfigPanel() {
       // unreachable TTS host must not also discard a perfectly good
       // /settings/health result (and, now that this runs unattended on
       // mount, must not surface as an unhandled rejection either).
-      const [healthResp, ttsResp, usageResp, backlogResp] = await Promise.allSettled([
-        client.get<Health>("/settings/health"),
-        client.get<TTSHealth>("/settings/podcast-health"),
-        client.get<LLMUsage>("/settings/llm-usage"),
-        client.get<ProcessingBacklog>("/settings/processing-backlog"),
-      ]);
+      const [healthResp, ttsResp, usageResp, backlogResp, embeddingResp] =
+        await Promise.allSettled([
+          client.get<Health>("/settings/health"),
+          client.get<TTSHealth>("/settings/podcast-health"),
+          client.get<LLMUsage>("/settings/llm-usage"),
+          client.get<ProcessingBacklog>("/settings/processing-backlog"),
+          client.get<EmbeddingHealth>("/settings/embedding-health"),
+        ]);
       if (healthResp.status === "fulfilled") setHealth(healthResp.value.data);
       if (ttsResp.status === "fulfilled") setTtsHealth(ttsResp.value.data);
       if (usageResp.status === "fulfilled") setUsage(usageResp.value.data);
       if (backlogResp.status === "fulfilled") setBacklog(backlogResp.value.data);
+      if (embeddingResp.status === "fulfilled") setEmbedding(embeddingResp.value.data);
     } finally {
       setHealthLoading(false);
     }
@@ -238,6 +252,7 @@ export default function LLMConfigPanel() {
               />
             )}
             {backlog && <BacklogRow backlog={backlog} />}
+            {embedding && <EmbeddingRow health={embedding} />}
           </div>
         ) : healthLoading ? (
           <p className="text-sm text-gray-400">{t("common.loading")}</p>
@@ -282,6 +297,74 @@ function BacklogRow({ backlog }: { backlog: ProcessingBacklog }) {
         {waiting
           ? t("llm.processingWaiting", { count: backlog.total })
           : t("llm.processingEmpty")}
+      </span>
+    </div>
+  );
+}
+
+// Not a HealthRow, for two reasons. There are three outcomes, not two:
+// embeddings come from Ollama whichever provider does text generation, so an
+// Anthropic-only deployment has none and that is correct rather than broken.
+// And the failure worth surfacing -- a pulled, answering embedding model
+// whose vectors are the wrong width -- needs a sentence to explain, not a
+// truncated one-line detail: every call succeeds, every result is discarded,
+// and clustering silently falls back to keyword overlap.
+function EmbeddingRow({ health }: { health: EmbeddingHealth }) {
+  const { t } = useTranslation();
+  const off = !health.configured;
+  const tone = health.healthy ? "green" : off ? "gray" : "red";
+  const badge = health.healthy
+    ? t("llm.healthy")
+    : off
+      ? t("llm.embeddingsOff")
+      : t("llm.embeddingsDegraded");
+
+  return (
+    <div className="flex items-start gap-3 p-3 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg">
+      {health.healthy ? (
+        <CheckCircle size={16} className="text-green-500 shrink-0 mt-0.5" />
+      ) : off ? (
+        <Boxes size={16} className="text-gray-400 shrink-0 mt-0.5" />
+      ) : (
+        <XCircle size={16} className="text-red-500 shrink-0 mt-0.5" />
+      )}
+      <div className="min-w-0">
+        <span className="text-sm font-medium" title={t("llm.embeddingsHint")}>
+          {t("llm.embeddings")}
+        </span>
+        {health.model && (
+          <p className="text-xs text-gray-400 font-mono truncate">
+            {health.healthy && health.dimensions !== null
+              ? t("llm.embeddingsModelDims", {
+                  model: health.model,
+                  dims: health.dimensions,
+                })
+              : health.model}
+          </p>
+        )}
+        {/* Shown in full rather than truncated: for a dimension mismatch this
+            names both widths and the model to switch back to, which is the
+            entire value of the check. */}
+        {!health.healthy && health.error && (
+          <p
+            className={`text-xs mt-1 ${
+              off ? "text-gray-400" : "text-red-600 dark:text-red-400"
+            }`}
+          >
+            {health.error}
+          </p>
+        )}
+      </div>
+      <span
+        className={`ml-auto shrink-0 text-xs font-medium px-1.5 py-0.5 rounded ${
+          tone === "green"
+            ? "bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-300"
+            : tone === "gray"
+              ? "bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300"
+              : "bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300"
+        }`}
+      >
+        {badge}
       </span>
     </div>
   );

@@ -10,10 +10,11 @@ from app.models.news_item import NewsItem
 from app.models.user import User
 from app.models.user_settings import UserSettings
 from app.schemas.news_item import (
-    HealthOut, LLMConfigOut, LLMConfigUpdate, LLMUsageOut, ModelUsageOut,
-    ProcessingBacklogOut, ProviderInfo, ProviderHealth, TTSHealthOut,
+    EmbeddingHealthOut, HealthOut, LLMConfigOut, LLMConfigUpdate, LLMUsageOut,
+    ModelUsageOut, ProcessingBacklogOut, ProviderInfo, ProviderHealth, TTSHealthOut,
 )
 from app.schemas.user_settings import UserSettingsOut, UserSettingsUpdate
+from app.services.embedding import probe_embedding_health
 from app.services.llm.factory import get_llm_provider
 from app.services.token_scopes import ALL_SCOPES
 
@@ -101,6 +102,33 @@ def podcast_health_check():
         supports_exaggeration=supports_exaggeration,
         network_configured=bool(settings.tts_service_url),
         engine=engine,
+    )
+
+
+@router.get("/embedding-health", response_model=EmbeddingHealthOut)
+def embedding_health_check():
+    """Whether semantic clustering is actually running.
+
+    Its own endpoint for the same reason /podcast-health is: this makes a
+    real Ollama call, and /health is hit by the docker-compose healthcheck
+    every 30s. Unauthenticated, matching /health, /llm and /podcast-health.
+
+    The failure this exists for is the quiet one. An embedding model that is
+    pulled and answering but returns the wrong vector width succeeds on
+    every call; generate_embedding() drops the result, clustering falls back
+    to keyword-Jaccard, and nothing a user can see says so -- the only trace
+    is a log line. The dimensions come back here so the UI can name the
+    actual mismatch instead of just reporting "unhealthy".
+    """
+    health = probe_embedding_health()
+    return EmbeddingHealthOut(
+        configured=health.configured,
+        model=health.model,
+        healthy=health.healthy,
+        expected_dimensions=health.expected_dimensions,
+        dimensions=health.dimensions,
+        dimension_mismatch=health.dimension_mismatch,
+        error=health.error,
     )
 
 

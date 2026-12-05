@@ -151,6 +151,28 @@ class ProcessingBacklogOut(BaseModel):
     oldest_unprocessed_at: datetime | None = None
 
 
+class EmbeddingHealthOut(BaseModel):
+    """Why semantic clustering is or isn't working.
+
+    `configured` separates "off by design" from "broken" -- embeddings come
+    from Ollama whichever provider handles text generation, so an
+    Anthropic-only deployment legitimately has none.
+
+    `dimensions` is what this endpoint exists for: a wrong
+    OLLAMA_EMBEDDING_MODEL that is pulled and answering succeeds on every
+    call, returns the wrong vector width, and gets silently discarded, so
+    clustering degrades to keyword overlap with no visible symptom.
+    """
+
+    configured: bool
+    model: str | None = None
+    healthy: bool
+    expected_dimensions: int
+    dimensions: int | None = None
+    dimension_mismatch: bool = False
+    error: str | None = None
+
+
 class TTSHealthOut(BaseModel):
     provider: str  # "piper" or "network"
     healthy: bool
