@@ -47,6 +47,12 @@ export const newsApi = {
   markShown: (payload: { item_ids: string[]; cluster_ids: string[] }) =>
     client.post("/news/mark-shown", payload).then((r) => r.data),
 
+  // Un-saves and marks read every still-unread read-later row in one age
+  // bucket of /stats/read-later-backlog. Not a delete: clearing read_later
+  // hands these rows back to the normal 30-day retention sweep.
+  clearReadLaterBucket: (bucket: string) =>
+    client.post<{ cleared: number }>("/news/read-later/clear", { bucket }).then((r) => r.data),
+
   reprocess: (id: string) =>
     client.post(`/news/${id}/reprocess`).then((r) => r.data),
 

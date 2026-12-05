@@ -243,6 +243,75 @@ def mark_all_read(
     return {"updated": count}
 
 
+class ClearReadLaterPayload(PydanticBaseModel):
+    # One of the keys from services/read_later.py::BACKLOG_AGE_BUCKETS, so
+    # "the 30d+ bucket" means exactly the same set of rows here as in the
+    # chart whose button sends this.
+    bucket: str
+
+
+@router.post("/read-later/clear")
+def clear_read_later_bucket(
+    payload: ClearReadLaterPayload,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Give up on one age bucket of the read-later backlog.
+
+    Un-saves (`read_later=False`) *and* marks read. Un-saving alone would
+    drop these back into the unread feed as if they were new, which is the
+    opposite of what "I am never getting to these" means; marking read
+    alone would leave them on the saved list forever. Together they do what
+    the button says: off the list, and not resurfacing.
+
+    Deliberately not a delete. `read_later=True` is the one flag that
+    exempts an item from `cleanup_old_items`' 30-day sweep
+    (tasks/fetch_tasks.py), so clearing the flag hands these rows back to
+    normal retention and lets that sweep collect them on its own schedule.
+    That is also exactly what the 30d+ bucket is there to show: what
+    retention would already have taken.
+
+    Scoped to the same rows `GET /stats/read-later-backlog` counts
+    (`read_later=True AND is_read=False`), matched on the timestamp range
+    the bucket maps to rather than by computing each row's age in Python,
+    so this stays one query per table instead of loading the whole backlog.
+    """
+    from app.services.read_later import bucket_cutoffs
+
+    try:
+        not_before, before = bucket_cutoffs(payload.bucket)
+    except KeyError:
+        raise HTTPException(status_code=422, detail=f"Unknown bucket: {payload.bucket!r}")
+
+    item_q = select(NewsItem).where(
+        NewsItem.user_id == current_user.id,
+        NewsItem.read_later == True,  # noqa: E712
+        NewsItem.is_read == False,  # noqa: E712
+        NewsItem.fetched_at < before,
+    )
+    cluster_q = select(NewsCluster).where(
+        NewsCluster.user_id == current_user.id,
+        NewsCluster.read_later == True,  # noqa: E712
+        NewsCluster.is_read == False,  # noqa: E712
+        NewsCluster.created_at < before,
+    )
+    if not_before is not None:
+        item_q = item_q.where(NewsItem.fetched_at >= not_before)
+        cluster_q = cluster_q.where(NewsCluster.created_at >= not_before)
+
+    count = 0
+    for item in db.scalars(item_q).all():
+        item.read_later = False
+        item.is_read = True
+        count += 1
+    for cluster in db.scalars(cluster_q).all():
+        cluster.read_later = False
+        cluster.is_read = True
+        count += 1
+    db.commit()
+    return {"cleared": count}
+
+
 class MarkShownPayload(PydanticBaseModel):
     item_ids: list[uuid.UUID] = []
     cluster_ids: list[uuid.UUID] = []

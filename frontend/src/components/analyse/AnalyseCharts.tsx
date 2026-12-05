@@ -22,6 +22,8 @@ import { useAdvancedSettings, useUpdateAdvancedSettings } from "../../hooks/useS
 import { usePodcastShows } from "../../hooks/usePodcasts";
 import { useCategories } from "../../hooks/useCategories";
 import { useDeleteKeyword } from "../../hooks/useLearning";
+import { useClearReadLaterBucket } from "../../hooks/useNews";
+import { useToast } from "../ui/Toaster";
 import { useSources } from "../../hooks/useSources";
 import { useAnalyseTrendsStore } from "../../stores/analyseTrendsStore";
 import type { TrendTopicConfig } from "../../stores/analyseTrendsStore";
@@ -409,8 +411,22 @@ const BACKLOG_BUCKET_COLORS: Record<BacklogBucketKey, string> = {
 
 function ReadLaterBacklogChart() {
   const { t } = useTranslation();
+  const toast = useToast();
   const gridColor = useGridColor();
   const { data, isLoading } = useReadLaterBacklog();
+  const clearBucket = useClearReadLaterBucket();
+
+  const handleClear = (key: string, label: string, count: number) =>
+    toast.confirm(
+      t("stats.backlogClearConfirm", { count, bucket: label }),
+      () =>
+        clearBucket.mutate(key, {
+          onSuccess: (r) => toast.success(t("stats.backlogCleared", { count: r.cleared })),
+          onError: () => toast.error(t("stats.backlogClearFailed")),
+        }),
+      t("stats.backlogClearAction"),
+    );
+
   if (isLoading) return <Loading />;
   if (!data || data.total === 0) return <Empty />;
 
@@ -459,6 +475,31 @@ function ReadLaterBacklogChart() {
           </Bar>
         </BarChart>
       </ResponsiveContainer>
+
+      {/* A bar chart has nowhere to put a per-bar action, so the clears sit
+          underneath as their own row -- one button per bucket that actually
+          has something in it, so the row shrinks as the backlog is worked
+          through instead of showing six permanently-dead buttons. Counts
+          are left to the chart rather than repeated here. */}
+      <div className="flex flex-wrap items-center gap-1.5 border-t border-gray-100 dark:border-gray-800 pt-2.5">
+        <span className="text-xs text-gray-400 dark:text-gray-500 mr-0.5">
+          {t("stats.backlogClearLabel")}
+        </span>
+        {chartData
+          .filter((b) => b.count > 0)
+          .map((b) => (
+            <button
+              key={b.key}
+              type="button"
+              onClick={() => handleClear(b.key, b.label, b.count)}
+              disabled={clearBucket.isPending}
+              title={t("stats.backlogClearHint")}
+              className="px-2 py-0.5 text-xs rounded border border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-red-300 hover:text-red-600 dark:hover:border-red-800 dark:hover:text-red-400 disabled:opacity-40 transition-colors"
+            >
+              {b.label}
+            </button>
+          ))}
+      </div>
     </div>
   );
 }

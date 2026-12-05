@@ -18,6 +18,7 @@ from app.models.news_cluster import news_cluster_categories
 from app.models.user import User
 from app.models.user_settings import UserSettings
 from app.services.normalization import normalize_keyword
+from app.services.read_later import BACKLOG_BUCKET_KEYS, bucket_for_age
 
 router = APIRouter()
 
@@ -167,16 +168,6 @@ def impact_trend(
     }
 
 
-_BACKLOG_AGE_BUCKETS = [
-    ("under_1d", 0, 1),
-    ("1_3d", 1, 3),
-    ("3_7d", 3, 7),
-    ("7_14d", 7, 14),
-    ("14_30d", 14, 30),
-    ("over_30d", 30, None),
-]
-
-
 @router.get("/read-later-backlog")
 def read_later_backlog(
     db: Session = Depends(get_db),
@@ -212,16 +203,15 @@ def read_later_backlog(
 
     ages_days = [(now - ts).total_seconds() / 86400 for ts in (*item_ages, *cluster_ages)]
 
-    bucket_counts = {key: 0 for key, _, _ in _BACKLOG_AGE_BUCKETS}
+    bucket_counts = {key: 0 for key in BACKLOG_BUCKET_KEYS}
     for age in ages_days:
-        for key, lo, hi in _BACKLOG_AGE_BUCKETS:
-            if age >= lo and (hi is None or age < hi):
-                bucket_counts[key] += 1
-                break
+        key = bucket_for_age(age)
+        if key is not None:
+            bucket_counts[key] += 1
 
     return {
         "total": len(ages_days),
-        "buckets": [{"key": key, "count": bucket_counts[key]} for key, _, _ in _BACKLOG_AGE_BUCKETS],
+        "buckets": [{"key": key, "count": bucket_counts[key]} for key in BACKLOG_BUCKET_KEYS],
         "oldest_days": max(ages_days) if ages_days else None,
     }
 

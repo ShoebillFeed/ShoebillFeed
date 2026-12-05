@@ -155,6 +155,19 @@ export function useDeleteNewsItem() {
   });
 }
 
+export function useClearReadLaterBucket() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (bucket: string) => newsApi.clearReadLaterBucket(bucket),
+    onSuccess: () => {
+      // The chart this is triggered from, and the read-later feed tab the
+      // cleared rows just left.
+      qc.invalidateQueries({ queryKey: ["stats", "read-later-backlog"] });
+      qc.invalidateQueries({ queryKey: ["news", "infinite"] });
+    },
+  });
+}
+
 export function useReprocessItem() {
   const qc = useQueryClient();
   return useMutation({
