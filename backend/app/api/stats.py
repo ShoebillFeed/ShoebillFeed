@@ -4,7 +4,8 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import Integer, select, func, cast, Date, exists, true
+from sqlalchemy import Integer, Text, select, func, cast, Date, true
+from sqlalchemy.dialects.postgresql import ARRAY as PG_ARRAY
 from sqlalchemy.orm import Session, selectinload, joinedload, load_only
 
 from app.api.deps import get_db, get_current_user
@@ -940,22 +941,29 @@ class KeywordTrendRequest(BaseModel):
     days: int | None = Field(default=90, ge=1, le=3650)
 
 
-def _keyword_overlap_exists(keyword_column, lowered_keywords: list[str]):
-    """EXISTS(...) predicate: true if any element of `keyword_column` (a
-    Postgres text[] column) case-insensitively matches one of
-    `lowered_keywords`. Deliberately not the array `&&` overlap operator --
-    that needs both sides in the same case, and extracted_keywords is stored
-    as whatever case the LLM produced, not normalized -- so this compares
-    case-insensitively via unnest() instead. That means no GIN index gets
-    used here (a plain GIN index only helps `&&`); acceptable for a
-    self-hosted single/few-user instance's article volume, but revisit with
-    an expression index on lower(unnest(...)) if this ever gets slow.
+def _keyword_overlap(keyword_column, lowered_keywords: list[str]):
+    """Predicate: true if any element of `keyword_column` (a Postgres text[])
+    case-insensitively matches one of `lowered_keywords`.
+
+    `&&` against `lower_text_array(column)`, which is exactly the expression
+    migration 0060 builds its GIN indexes on -- so the left-hand side must
+    stay spelled this way, with no cast or wrapper around the function call,
+    or Postgres stops matching it to the index and silently goes back to a
+    sequential scan. Only the right-hand bind parameter is cast.
+
+    This used to be an EXISTS over unnest() with lower() applied per element,
+    because `&&` needs both sides in the same case and extracted_keywords is
+    stored as whatever case the LLM produced. That was correct but unindexable
+    (a plain GIN index only accelerates `&&`), so it scanned every row on
+    every call. Pushing the lowercasing into an IMMUTABLE function made the
+    expression indexable and let the operator go back to `&&`.
+
+    Callers must pass already-lowercased keywords; the column side is
+    lowercased by the function.
     """
-    # render_derived() forces the "AS anon_1(kw)" column-alias list onto the
-    # FROM-clause function call -- without it, Postgres has no name to bind
-    # kw.c.kw to and errors with "column anon_1.kw does not exist".
-    kw = func.unnest(keyword_column).table_valued("kw").render_derived()
-    return exists(select(1).select_from(kw).where(func.lower(kw.c.kw).in_(lowered_keywords)))
+    return func.lower_text_array(keyword_column).bool_op("&&")(
+        cast(lowered_keywords, PG_ARRAY(Text))
+    )
 
 
 @router.post("/keyword-trend")
@@ -984,7 +992,7 @@ def keyword_trend(
             .where(
                 NewsItem.user_id == current_user.id,
                 *([NewsItem.fetched_at >= since] if since is not None else []),
-                _keyword_overlap_exists(NewsItem.extracted_keywords, lowered),
+                _keyword_overlap(NewsItem.extracted_keywords, lowered),
             )
         )
         if payload.source_ids:
@@ -1001,7 +1009,7 @@ def keyword_trend(
             .where(
                 NewsCluster.user_id == current_user.id,
                 *([NewsCluster.created_at >= since] if since is not None else []),
-                _keyword_overlap_exists(NewsCluster.extracted_keywords, lowered),
+                _keyword_overlap(NewsCluster.extracted_keywords, lowered),
             )
         )
         if payload.source_ids:
@@ -1261,7 +1269,7 @@ def _month_starts(n: int, now: datetime) -> list[date]:
 def _keyword_bucket_query(keyword_column, date_column, id_column, unit: str, since: datetime):
     """Case-insensitive keyword counts grouped by (keyword, date_trunc(unit,
     ...)) -- same unnest()+render_derived() technique as
-    _keyword_overlap_exists above, but joined (not an EXISTS subquery) since
+    _keyword_overlap above, but joined (not an EXISTS subquery) since
     this needs to select the exploded keyword and group by it directly.
     SQLAlchemy renders the join as LATERAL automatically because `kw`
     correlates to the outer table (Postgres also auto-laterals plain
