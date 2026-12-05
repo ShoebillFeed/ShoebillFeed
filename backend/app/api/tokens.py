@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -15,6 +15,35 @@ from app.services.token_scopes import ALL_SCOPES, normalize_scopes
 
 router = APIRouter()
 
+# A token created minutes ago has obviously not been used yet; flagging it
+# would make the badge meaningless. Same "too new to judge" grace the
+# stale-source badge uses (api/sources.py::_is_stale), just a longer window:
+# an API token is often minted days before the integration that will use it.
+_UNUSED_GRACE_DAYS = 30
+
+# A token that worked once and then went quiet. Longer than the unused
+# window on purpose -- an integration that runs monthly is not abandoned,
+# and a false "revoke me" prompt is worse than no prompt.
+_DORMANT_AFTER_DAYS = 90
+
+
+def _is_unused(token: ApiToken, now: datetime) -> bool:
+    """Never used at all, and old enough that we would expect it to have
+    been. The clearest revocation candidate: whatever it was minted for
+    either never got built or never worked."""
+    if token.last_used_at is not None:
+        return False
+    return (now - token.created_at) >= timedelta(days=_UNUSED_GRACE_DAYS)
+
+
+def _is_dormant(token: ApiToken, now: datetime) -> bool:
+    """Used at some point, but not recently. Distinct from unused: this one
+    demonstrably worked, so it is a live credential for something that may
+    no longer exist."""
+    if token.last_used_at is None:
+        return False
+    return (now - token.last_used_at) >= timedelta(days=_DORMANT_AFTER_DAYS)
+
 
 class TokenCreate(BaseModel):
     name: str
@@ -29,6 +58,12 @@ class TokenResponse(BaseModel):
     created_at: datetime
     last_used_at: Optional[datetime]
     scopes: Optional[list[str]] = None
+    # Server-computed revocation hints, same convention as
+    # SourceOut.is_stale: the thresholds belong next to the data, not
+    # duplicated in the UI. Mutually exclusive by construction -- a token
+    # either has a last_used_at or it doesn't.
+    is_unused: bool = False
+    is_dormant: bool = False
 
 
 class ScopeInfo(BaseModel):
@@ -50,6 +85,7 @@ def list_tokens(
         .where(ApiToken.user_id == current_user.id)
         .order_by(ApiToken.created_at.desc())
     ).all()
+    now = datetime.now(timezone.utc)
     return [
         TokenResponse(
             id=t.id,
@@ -57,6 +93,8 @@ def list_tokens(
             created_at=t.created_at,
             last_used_at=t.last_used_at,
             scopes=t.scopes,
+            is_unused=_is_unused(t, now),
+            is_dormant=_is_dormant(t, now),
         )
         for t in tokens
     ]

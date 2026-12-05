@@ -247,9 +247,33 @@ function ApiTokensContent() {
               className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700"
             >
               <div className="min-w-0">
-                <p className="text-sm font-medium text-gray-800 dark:text-gray-200 truncate">
-                  {tok.name}
-                </p>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <p className="text-sm font-medium text-gray-800 dark:text-gray-200 truncate">
+                    {tok.name}
+                  </p>
+                  {/* A credential nothing is using is one more thing that
+                      can leak. The list already showed "never used", but a
+                      token minted this morning read identically to one
+                      minted six months ago -- the badge is what makes the
+                      difference visible. Low-key, like the stale-source
+                      badge it mirrors: informational, not blocking. */}
+                  {tok.is_unused && (
+                    <span
+                      className="shrink-0 px-1.5 py-0.5 text-[10px] font-medium rounded bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-300"
+                      title={t("advanced.tokenUnusedHint")}
+                    >
+                      {t("advanced.tokenUnusedBadge")}
+                    </span>
+                  )}
+                  {tok.is_dormant && (
+                    <span
+                      className="shrink-0 px-1.5 py-0.5 text-[10px] font-medium rounded bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300"
+                      title={t("advanced.tokenDormantHint")}
+                    >
+                      {t("advanced.tokenDormantBadge")}
+                    </span>
+                  )}
+                </div>
                 <p className="text-xs text-gray-400">
                   {tok.last_used_at
                     ? t("advanced.tokenLastUsed", {
