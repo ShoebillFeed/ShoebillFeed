@@ -102,6 +102,10 @@ how the tools know to act on the cluster rather than looking for an article
 that doesn't exist.
 ```
 
+`mark_all_read` takes an optional `category_id` (ids come from
+`list_categories`), so "mark everything in Technology read" works without
+clearing the rest of the feed. It reports how many entries it touched.
+
 Some tools are deliberately cautious. `get_podcast_feed_url` will not
 enable a show's public feed unless you pass `enable=true`, because that
 produces an **unauthenticated** URL that anyone holding it can use to fetch

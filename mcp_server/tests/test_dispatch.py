@@ -96,3 +96,46 @@ class TestErrorSurface:
         server._handle = lambda name, args: seen.update(args) or "ok"
         server._call("update_source", id="s1", name=None, is_active=False)
         assert seen == {"id": "s1", "is_active": False}
+
+
+class TestMarkAllRead:
+    """The endpoint (api/news.py::mark_all_read) has always taken an
+    optional category_id query param; the tool used to drop it, so
+    "mark everything in Technology read" could not be expressed at all.
+    """
+
+    def test_sends_no_params_without_a_category(self, server):
+        calls = []
+        server._post = lambda p, body=None, params=None: (calls.append((p, params)), {"updated": 7})[1]
+        result = server._handle("mark_all_read", {})
+        assert calls == [("/news/mark-all-read", None)]
+        assert "7" in result
+
+    def test_passes_the_category_as_a_query_param(self, server):
+        # Query param, not a body field -- the endpoint declares it as a
+        # function argument with no Body(), so FastAPI reads it from the
+        # query string.
+        calls = []
+        server._post = lambda p, body=None, params=None: (calls.append((p, params)), {"updated": 2})[1]
+        server._handle("mark_all_read", {"category_id": "cat-1"})
+        assert calls == [("/news/mark-all-read", {"category_id": "cat-1"})]
+
+    def test_ignores_an_empty_category_id(self, server):
+        # A client passing "" means "no filter", not "the category whose id
+        # is the empty string" -- which the API would reject as invalid.
+        calls = []
+        server._post = lambda p, body=None, params=None: (calls.append(params), {"updated": 0})[1]
+        server._handle("mark_all_read", {"category_id": ""})
+        assert calls == [None]
+
+    def test_reports_the_count_and_the_scope(self, server):
+        server._post = lambda p, body=None, params=None: {"updated": 3}
+        assert server._handle("mark_all_read", {"category_id": "cat-1"}) == (
+            "Marked 3 item(s) in category cat-1 as read."
+        )
+
+    def test_falls_back_when_the_api_reports_no_count(self, server):
+        # Older deployments, or a response that isn't JSON at all (_post
+        # returns {} for those).
+        server._post = lambda p, body=None, params=None: {}
+        assert server._handle("mark_all_read", {}) == "All items marked as read."

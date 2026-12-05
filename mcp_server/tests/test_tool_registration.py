@@ -33,7 +33,15 @@ class TestRegistration:
             "id", "name", "config", "is_active", "fetch_interval"}
 
     def test_a_no_argument_tool_declares_no_properties(self, server):
-        assert _tools(server)["mark_all_read"].input_schema.get("properties", {}) == {}
+        assert _tools(server)["trigger_fetch"].input_schema.get("properties", {}) == {}
+
+    def test_mark_all_read_exposes_the_optional_category_filter(self, server):
+        # The endpoint has always supported scoping to one category; the
+        # tool used to drop the parameter, so "mark everything in
+        # Technology read" was unreachable over MCP.
+        schema = _tools(server)["mark_all_read"].input_schema
+        assert set(schema["properties"]) == {"category_id"}
+        assert schema.get("required", []) == []
 
     def test_tools_taking_a_name_argument_register_correctly(self, server):
         # The dispatch helper's own first parameter is positional-only

@@ -221,8 +221,15 @@ def _handle(name: str, args: dict) -> str:
     if name == "mark_all_read":
         # Already covers clusters server-side (api/news.py::mark_all_read
         # sweeps NewsItem and NewsCluster both), so no routing needed here.
-        _post("/news/mark-all-read")
-        return "All items marked as read."
+        # category_id is a query param on that endpoint, not a body field.
+        category_id = args.get("category_id")
+        params = {"category_id": category_id} if category_id else None
+        result = _post("/news/mark-all-read", params=params)
+        count = (result or {}).get("updated")
+        scope = f" in category {category_id}" if category_id else ""
+        if count is None:
+            return f"All items{scope} marked as read."
+        return f"Marked {count} item(s){scope} as read."
 
     if name == "like":
         # Pre-checked like every other action below: /relevant is a toggle,
@@ -665,9 +672,11 @@ def mark_unread(id: str) -> str:
 
 
 @mcp.tool()
-def mark_all_read() -> str:
-    """Mark every unread article and cluster as read."""
-    return _call("mark_all_read")
+def mark_all_read(category_id: str | None = None) -> str:
+    """Mark unread articles and clusters as read. Without category_id this
+    clears the whole feed; with one, only that category -- get ids from
+    list_categories. Returns how many were affected."""
+    return _call("mark_all_read", category_id=category_id)
 
 
 @mcp.tool()
