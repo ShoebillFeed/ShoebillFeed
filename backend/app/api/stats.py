@@ -12,10 +12,12 @@ from app.models import NewsItem, Category, Source, NewsCluster, PodcastShow, Pod
 from app.models.category_keyword_weight import CategoryKeywordWeight
 from app.models.category_weight_snapshot import CategoryWeightSnapshot
 from app.models.keyword_cluster import KeywordCluster
+from app.models.keyword_weight import KeywordWeight
 from app.models.news_item import news_item_categories
 from app.models.news_cluster import news_cluster_categories
 from app.models.user import User
 from app.models.user_settings import UserSettings
+from app.services.normalization import normalize_keyword
 
 router = APIRouter()
 
@@ -1397,6 +1399,20 @@ def keyword_momentum(
     _merge_bucket_rows(db.execute(item_monthly_q).all(), monthly)
     _merge_bucket_rows(db.execute(cluster_monthly_q).all(), monthly)
 
+    # Which of these keywords actually carry a learned weight, i.e. which
+    # ones are steering the Relevant ranking right now. The frontend cannot
+    # work this out for itself: KeywordWeight is keyed on the *normalized*
+    # (NLTK-lemmatized) form, while the keywords here are raw
+    # extracted_keywords, and normalize_keyword has no JS equivalent. One
+    # query for the user's whole weight table, then a dict lookup per
+    # candidate -- the table is per-user and small.
+    learned = {
+        kw.keyword: round(kw.weight, 2)
+        for kw in db.scalars(
+            select(KeywordWeight).where(KeywordWeight.user_id == current_user.id)
+        ).all()
+    }
+
     results = []
     for kw_text, month_counts in monthly.items():
         monthly_series = [month_counts.get(d, 0) for d in month_starts]
@@ -1416,6 +1432,12 @@ def keyword_momentum(
         results.append({
             "keyword": kw_text,
             "total_mentions": total_mentions,
+            # None when this keyword has no learned weight at all, which is
+            # the common case: a keyword only gains one once an article
+            # carrying it is marked relevant. Lets the UI offer "stop
+            # letting this steer my feed" only where that would do
+            # something, instead of a button that silently no-ops.
+            "learned_weight": learned.get(normalize_keyword(kw_text)),
             "is_newcomer": is_newcomer,
             "is_dormant": is_dormant,
             "weekly_slope": round(_relative_slope(weekly_series), 4),

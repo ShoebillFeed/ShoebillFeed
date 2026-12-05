@@ -226,6 +226,14 @@ export interface KeywordMomentumPoint {
 export interface KeywordMomentumResult {
   keyword: string;
   total_mentions: number;
+  // The weight this keyword currently exerts on the Relevant ranking, or
+  // null when it has none (the common case -- a keyword only earns one once
+  // an article carrying it is marked relevant). Computed server-side because
+  // KeywordWeight is keyed on the NLTK-lemmatized form of the keyword and
+  // normalize_keyword has no JS equivalent, so the match cannot be made
+  // here. Gates the "forget" action: without this, offering it for every
+  // row would mean a button that silently does nothing most of the time.
+  learned_weight: number | null;
   // is_newcomer only applies to direction="rising" (zero history before the
   // most recent bucket); is_dormant only to direction="falling" (nonzero
   // history but zero in the most recent bucket) -- both are always present

@@ -10,7 +10,7 @@ import {
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell, ReferenceLine,
 } from "recharts";
 import { format, parseISO } from "date-fns";
-import { Check, Download, PauseCircle, Plus, RefreshCw, ThumbsUp, X } from "lucide-react";
+import { Check, Download, EyeOff, PauseCircle, Plus, RefreshCw, ThumbsUp, X } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { Accordion } from "../ui/Accordion";
 import {
@@ -21,6 +21,7 @@ import {
 import { useAdvancedSettings, useUpdateAdvancedSettings } from "../../hooks/useSettings";
 import { usePodcastShows } from "../../hooks/usePodcasts";
 import { useCategories } from "../../hooks/useCategories";
+import { useDeleteKeyword } from "../../hooks/useLearning";
 import { useSources } from "../../hooks/useSources";
 import { useAnalyseTrendsStore } from "../../stores/analyseTrendsStore";
 import type { TrendTopicConfig } from "../../stores/analyseTrendsStore";
@@ -2043,6 +2044,7 @@ function KeywordMomentumPanel({ direction }: { direction: KeywordMomentumDirecti
   const setTopics = useAnalyseTrendsStore((s) => s.setTopics);
   const isTracked = (keyword: string) =>
     topics.some((topic) => topic.keywords.some((k) => k.toLowerCase() === keyword.toLowerCase()));
+  const forgetKeyword = useDeleteKeyword();
   const addToTrends = (keyword: string) => {
     if (topics.length >= MAX_TOPICS || isTracked(keyword)) return;
     setTopics([
@@ -2125,6 +2127,14 @@ function KeywordMomentumPanel({ direction }: { direction: KeywordMomentumDirecti
                   {r.slope >= 0 ? "+" : ""}
                   {Math.round(r.slope * 100)}%
                 </span>
+                {r.learned_weight !== null && (
+                  <span
+                    className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 tabular-nums"
+                    title={t("stats.momentumLearnedHint", { weight: r.learned_weight })}
+                  >
+                    {t("stats.momentumLearned", { weight: r.learned_weight })}
+                  </span>
+                )}
                 <button
                   type="button"
                   onClick={() => addToTrends(r.keyword)}
@@ -2134,6 +2144,22 @@ function KeywordMomentumPanel({ direction }: { direction: KeywordMomentumDirecti
                 >
                   <Plus size={16} />
                 </button>
+                {/* The mirror of "add to Trends": that one says "track this
+                    properly", this one says "stop letting this steer my
+                    feed". Only rendered where a learned weight actually
+                    exists -- for most keywords there is nothing to forget,
+                    and a dead button on every row would be noise. */}
+                {r.learned_weight !== null && (
+                  <button
+                    type="button"
+                    onClick={() => forgetKeyword.mutate(r.keyword)}
+                    disabled={forgetKeyword.isPending}
+                    title={t("stats.momentumForget")}
+                    className="shrink-0 text-gray-400 hover:text-red-500 disabled:opacity-30 transition-colors"
+                  >
+                    <EyeOff size={15} />
+                  </button>
+                )}
               </div>
             );
           })}

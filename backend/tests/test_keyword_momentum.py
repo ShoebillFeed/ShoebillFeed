@@ -364,3 +364,111 @@ class TestKeywordMomentumFalling:
     def test_rejects_an_invalid_direction(self, auth_client):
         resp = _get(auth_client, direction="sideways")
         assert resp.status_code == 422
+
+
+class TestKeywordMomentumLearnedWeight:
+    """`learned_weight` tells the UI whether a keyword is actually steering
+    the Relevant ranking, which is what gates the "forget this keyword"
+    action. It cannot be computed in the browser: KeywordWeight is keyed on
+    the NLTK-lemmatized form and normalize_keyword has no JS equivalent.
+    """
+
+    def _rising(self, db_session, source, user_id, keyword):
+        now = datetime.now(timezone.utc)
+        _make_n(db_session, source, user_id, 1, keywords=[keyword], fetched_at=now - timedelta(weeks=7))
+        _make_n(db_session, source, user_id, 8, keywords=[keyword], fetched_at=now)
+
+    def test_is_null_for_a_keyword_with_no_learned_weight(self, auth_client, db_session):
+        # The common case: a keyword only earns a weight once an article
+        # carrying it is marked relevant.
+        user = auth_client.current_user
+        source = _make_source(db_session, user.id)
+        self._rising(db_session, source, user.id, "unweighted topic")
+        db_session.commit()
+
+        row = _find(_get(auth_client).json(), "unweighted topic")
+        assert row is not None
+        assert row["learned_weight"] is None
+
+    def test_reports_the_weight_when_one_exists(self, auth_client, db_session):
+        from app.models.keyword_weight import KeywordWeight
+        from app.services.normalization import normalize_keyword
+
+        user = auth_client.current_user
+        source = _make_source(db_session, user.id)
+        self._rising(db_session, source, user.id, "weighted topic")
+        db_session.add(KeywordWeight(
+            user_id=user.id, keyword=normalize_keyword("weighted topic"), weight=3.456, total_marked=4,
+        ))
+        db_session.commit()
+
+        row = _find(_get(auth_client).json(), "weighted topic")
+        assert row["learned_weight"] == 3.46  # rounded to 2dp, as elsewhere
+
+    def test_matches_through_keyword_normalization(self, auth_client, db_session):
+        # The article says "interest rates", the stored weight is the
+        # lemmatized "interest rate". A raw string compare would miss it and
+        # the forget button would never appear for this keyword.
+        from app.models.keyword_weight import KeywordWeight
+        from app.services.normalization import normalize_keyword
+
+        user = auth_client.current_user
+        source = _make_source(db_session, user.id)
+        self._rising(db_session, source, user.id, "interest rates")
+        db_session.add(KeywordWeight(
+            user_id=user.id, keyword=normalize_keyword("interest rates"), weight=2.0, total_marked=2,
+        ))
+        db_session.commit()
+
+        row = _find(_get(auth_client).json(), "interest rates")
+        assert row["learned_weight"] == 2.0
+
+    def test_does_not_leak_another_users_weight(self, auth_client, db_session, make_user):
+        from app.models.keyword_weight import KeywordWeight
+        from app.services.normalization import normalize_keyword
+
+        user = auth_client.current_user
+        other = make_user(username="bob")
+        source = _make_source(db_session, user.id)
+        self._rising(db_session, source, user.id, "shared topic")
+        db_session.add(KeywordWeight(
+            user_id=other.id, keyword=normalize_keyword("shared topic"), weight=9.0, total_marked=9,
+        ))
+        db_session.commit()
+
+        row = _find(_get(auth_client).json(), "shared topic")
+        assert row["learned_weight"] is None
+
+    def test_is_present_in_the_falling_direction_too(self, auth_client, db_session):
+        from app.models.keyword_weight import KeywordWeight
+        from app.services.normalization import normalize_keyword
+
+        user = auth_client.current_user
+        source = _make_source(db_session, user.id)
+        now = datetime.now(timezone.utc)
+        _make_n(db_session, source, user.id, 8, keywords=["fading weighted"], fetched_at=now - timedelta(weeks=7))
+        _make_n(db_session, source, user.id, 1, keywords=["fading weighted"], fetched_at=now)
+        db_session.add(KeywordWeight(
+            user_id=user.id, keyword=normalize_keyword("fading weighted"), weight=1.25, total_marked=1,
+        ))
+        db_session.commit()
+
+        row = _find(_get(auth_client, direction="falling").json(), "fading weighted")
+        assert row["learned_weight"] == 1.25
+
+    def test_deleting_the_weight_clears_the_field(self, auth_client, db_session):
+        # The round trip the forget button performs.
+        from app.models.keyword_weight import KeywordWeight
+        from app.services.normalization import normalize_keyword
+
+        user = auth_client.current_user
+        source = _make_source(db_session, user.id)
+        self._rising(db_session, source, user.id, "doomed topic")
+        db_session.add(KeywordWeight(
+            user_id=user.id, keyword=normalize_keyword("doomed topic"), weight=5.0, total_marked=5,
+        ))
+        db_session.commit()
+        assert _find(_get(auth_client).json(), "doomed topic")["learned_weight"] == 5.0
+
+        assert auth_client.delete("/api/learning/keywords/doomed%20topic").status_code == 204
+        assert _find(_get(auth_client).json(), "doomed topic")["learned_weight"] is None
