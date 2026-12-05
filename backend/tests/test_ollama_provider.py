@@ -2,7 +2,14 @@ from unittest.mock import MagicMock, patch
 
 import httpx
 
-from app.services.llm.ollama_provider import OllamaProvider, _num_ctx_for, _qualified_model, _timeout_for
+from app.services.llm.ollama_provider import (
+    _NUM_CTX_BUCKET,
+    _NUM_CTX_FLOOR,
+    OllamaProvider,
+    _num_ctx_for,
+    _qualified_model,
+    _timeout_for,
+)
 
 
 class TestNumCtxFor:
@@ -14,11 +21,62 @@ class TestNumCtxFor:
         assert _num_ctx_for(long_system, "user", 4096) > 4096
 
     def test_uses_a_conservative_char_to_token_ratio(self):
-        text = "x" * 3000
-        assert _num_ctx_for(text, "", 0) == max(4096, 3000 // 3 + 512)
+        # Deliberately above the floor, so the ratio is what decides the
+        # result rather than being swallowed by max(_NUM_CTX_FLOOR, ...).
+        text = "x" * 30000
+        raw = 30000 // 3 + 512
+        assert _num_ctx_for(text, "", 0) >= raw
+        # ...and the estimate isn't wildly over-generous: rounding up to the
+        # bucket is the only slack between the two.
+        assert _num_ctx_for(text, "", 0) - raw < _NUM_CTX_BUCKET
 
     def test_scales_with_requested_output_tokens(self):
         assert _num_ctx_for("s", "u", 20000) > _num_ctx_for("s", "u", 512)
+
+
+class TestNumCtxBucketing:
+    """Ollama keeps one loaded model per context size, so a fresh num_ctx on
+    every request evicted and reloaded the model each time. The sizes have to
+    collapse onto a reusable set, without ever dropping below what the
+    estimate asked for."""
+
+    def test_every_result_is_a_multiple_of_the_bucket(self):
+        for chars in range(0, 40000, 311):  # a prime-ish step, to hit odd sizes
+            assert _num_ctx_for("x" * chars, "", 777) % _NUM_CTX_BUCKET == 0
+
+    def test_the_floor_is_itself_a_whole_number_of_buckets(self):
+        # Otherwise the floor would be the one value that isn't reusable.
+        assert _NUM_CTX_FLOOR % _NUM_CTX_BUCKET == 0
+
+    def test_rounding_never_goes_below_what_was_asked_for(self):
+        for chars in range(0, 40000, 311):
+            needed = chars // 3 + 1024 + 512
+            assert _num_ctx_for("x" * chars, "", 1024) >= needed
+
+    def test_nearby_prompt_sizes_collapse_onto_one_value(self):
+        # The actual bug: consecutive articles differing by a few words each
+        # produced a unique num_ctx (4773, 4782, 4785...) and a reload apiece.
+        base = "word " * 4000
+        sizes = {_num_ctx_for(base + "x" * n, "", 1024) for n in range(0, 300, 7)}
+        assert len(sizes) == 1
+
+    def test_a_genuinely_larger_prompt_still_gets_a_larger_window(self):
+        # Bucketing must not flatten everything onto the floor.
+        small = _num_ctx_for("word " * 1000, "", 1024)
+        large = _num_ctx_for("word " * 20000, "", 1024)
+        assert large > small
+
+    def test_a_whole_feed_of_prompts_uses_only_a_handful_of_sizes(self):
+        # The point of the change: not "one size", but few enough that the
+        # loaded model is usually the one already needed.
+        sizes = {_num_ctx_for("word " * (500 + n), "", 1024) for n in range(0, 2000)}
+        assert len(sizes) <= 3
+
+    def test_an_exact_bucket_multiple_is_not_rounded_up_further(self):
+        # A value already on a boundary shouldn't jump a whole bucket; that
+        # would waste a full block of context on the common case.
+        system = "x" * (3 * (_NUM_CTX_BUCKET * 4 - 512 - 1024))
+        assert _num_ctx_for(system, "", 1024) == _NUM_CTX_BUCKET * 4
 
 
 class TestOllamaProviderIncludesNumCtx:

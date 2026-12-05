@@ -10,6 +10,21 @@ from app.services.llm.base import (
 )
 
 
+# Ollama keeps one loaded copy of a model per context size, so a request
+# asking for a num_ctx it hasn't currently got loaded evicts and reloads the
+# model -- seconds of pure overhead per article, and the model doesn't stay
+# warm for the next one either. Sizing the window from the prompt (below)
+# produced a *unique* value for essentially every request (4773, 4782,
+# 4785...), so the serialized `process` queue reloaded the model on nearly
+# every item. Rounding up to a bucket keeps the window large enough while
+# collapsing a feed's worth of near-identical prompts onto a handful of
+# actually-reused sizes. 2048 is Ollama's own conventional block size and
+# divides the 4096 floor evenly, so every value this returns is a multiple
+# of it.
+_NUM_CTX_BUCKET = 2048
+_NUM_CTX_FLOOR = 4096
+
+
 def _num_ctx_for(system: str, user: str, max_tokens: int) -> int:
     """Ollama does not grow num_ctx to fit the prompt automatically -- a
     model's default context window (often 2048, and not always big enough
@@ -18,9 +33,16 @@ def _num_ctx_for(system: str, user: str, max_tokens: int) -> int:
     requested output exceeds it, instead of erroring. ~3 chars/token is a
     deliberately conservative estimate (real English text averages closer to
     4) so this errs toward a larger window rather than an exact one.
+
+    The result is rounded *up* to _NUM_CTX_BUCKET so repeated calls reuse a
+    loaded model instead of forcing a reload per request; rounding up never
+    shrinks the window below what the estimate asked for, so it cannot
+    reintroduce the truncation this function exists to prevent.
     """
     estimated_prompt_tokens = (len(system) + len(user)) // 3
-    return max(4096, estimated_prompt_tokens + max_tokens + 512)
+    needed = estimated_prompt_tokens + max_tokens + 512
+    bucketed = -(-needed // _NUM_CTX_BUCKET) * _NUM_CTX_BUCKET
+    return max(_NUM_CTX_FLOOR, bucketed)
 
 
 # Conservative (slow-CPU) generation speed estimate, seconds per output token.
