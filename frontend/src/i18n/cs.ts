@@ -463,6 +463,7 @@ const cs = {
     podcastTrendDesc: "Skutečná délka epizody v porovnání s cílovou délkou pořadu, plus počet příběhů na epizodu – drží pořad konzistentně nastavenou délku? Cílová čára odráží aktuální nastavení pořadu, nikoli nutně to, co bylo nastaveno při generování starších epizod.",
     podcastMinutesAxis: "Minuty",
     podcastTargetLabel: "Cíl: {{minutes}} min",
+    podcastTargetSeriesLabel: "Cíl",
     podcastActualLabel: "Skutečná délka",
     podcastStoryCountLabel: "Počet příběhů",
     podcastEpisodeLabel: "#{{n}}",

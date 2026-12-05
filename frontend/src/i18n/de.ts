@@ -463,6 +463,7 @@ const de = {
     podcastTrendDesc: "Tatsächliche Episodenlänge im Vergleich zum Ziel der Sendung, plus Story-Anzahl pro Episode – landet die Sendung konsistent nahe an der konfigurierten Länge? Die Ziellinie spiegelt die aktuelle Einstellung der Sendung wider, nicht unbedingt das, was bei der Erstellung älterer Episoden konfiguriert war.",
     podcastMinutesAxis: "Minuten",
     podcastTargetLabel: "Ziel: {{minutes}} Min.",
+    podcastTargetSeriesLabel: "Ziel",
     podcastActualLabel: "Tatsächliche Länge",
     podcastStoryCountLabel: "Story-Anzahl",
     podcastEpisodeLabel: "#{{n}}",

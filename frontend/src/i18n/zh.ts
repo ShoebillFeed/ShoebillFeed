@@ -463,6 +463,7 @@ const zh = {
     podcastTrendDesc: "实际单集时长与节目目标时长的对比，以及每集的故事数量——节目是否持续接近设定的时长？目标线反映的是节目当前的设置，而不一定是生成较早期节目时所配置的设置。",
     podcastMinutesAxis: "分钟",
     podcastTargetLabel: "目标：{{minutes}} 分钟",
+    podcastTargetSeriesLabel: "目标",
     podcastActualLabel: "实际时长",
     podcastStoryCountLabel: "故事数量",
     podcastEpisodeLabel: "第{{n}}期",

@@ -463,6 +463,7 @@ const ro = {
     podcastTrendDesc: "Durata reală a episodului față de obiectivul emisiunii, plus numărul de articole pe episod – emisiunea atinge constant durata configurată? Linia obiectivului reflectă setarea actuală a emisiunii, nu neapărat cea configurată când au fost generate episoadele mai vechi.",
     podcastMinutesAxis: "Minute",
     podcastTargetLabel: "Obiectiv: {{minutes}} min",
+    podcastTargetSeriesLabel: "Țintă",
     podcastActualLabel: "Durata reală",
     podcastStoryCountLabel: "Număr de articole",
     podcastEpisodeLabel: "#{{n}}",

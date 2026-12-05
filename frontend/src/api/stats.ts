@@ -162,13 +162,21 @@ export interface PodcastEpisodeTrendPoint {
   generated_at: string;
   actual_minutes: number;
   story_count: number;
+  // The target that actually applied when this episode was generated
+  // (migration 0059). Never null: the backend falls back to the show's
+  // current setting for episodes made before that column existed.
+  target_minutes: number;
 }
 
 export interface PodcastEpisodeTrend {
-  // The show's *current* target_length_minutes -- a single reference
-  // value, not a per-episode historical one (PodcastEpisode doesn't
-  // record what target applied at generation time).
+  // The show's *current* target_length_minutes: the chart's reference line
+  // while the target has never changed, and the fallback for pre-0059
+  // episodes.
   target_minutes: number;
+  // True when some episode in the window was generated under a different
+  // target. A single flat reference line would misreport those, so the
+  // chart switches to a stepped per-episode target series instead.
+  targets_vary: boolean;
   episodes: PodcastEpisodeTrendPoint[];
 }
 

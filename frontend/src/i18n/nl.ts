@@ -463,6 +463,7 @@ const nl = {
     podcastTrendDesc: "Werkelijke aflevering­lengte tegenover het doel van de show, plus het aantal verhalen per aflevering – haalt de show consistent de ingestelde lengte? De doellijn weerspiegelt de huidige instelling van de show, niet noodzakelijk wat was ingesteld toen oudere afleveringen werden gegenereerd.",
     podcastMinutesAxis: "Minuten",
     podcastTargetLabel: "Doel: {{minutes}} min",
+    podcastTargetSeriesLabel: "Doel",
     podcastActualLabel: "Werkelijke lengte",
     podcastStoryCountLabel: "Aantal verhalen",
     podcastEpisodeLabel: "#{{n}}",

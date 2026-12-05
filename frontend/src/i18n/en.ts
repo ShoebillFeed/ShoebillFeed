@@ -463,6 +463,7 @@ const en = {
     podcastTrendDesc: "Actual episode length against the show's target, plus story count per episode -- is the show consistently landing near its configured length? The target line reflects the show's current setting, not necessarily what was configured when older episodes were generated.",
     podcastMinutesAxis: "Minutes",
     podcastTargetLabel: "Target: {{minutes}}m",
+    podcastTargetSeriesLabel: "Target",
     podcastActualLabel: "Actual length",
     podcastStoryCountLabel: "Story count",
     podcastEpisodeLabel: "#{{n}}",

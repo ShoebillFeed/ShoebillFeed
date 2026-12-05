@@ -463,6 +463,7 @@ const tr = {
     podcastTrendDesc: "Programın hedefine karşı gerçek bölüm uzunluğu, artı bölüm başına haber sayısı — program yapılandırılan uzunluğa tutarlı biçimde ulaşıyor mu? Hedef çizgisi programın mevcut ayarını yansıtır, eski bölümler oluşturulurken yapılandırılmış olan ayarı yansıtmayabilir.",
     podcastMinutesAxis: "Dakika",
     podcastTargetLabel: "Hedef: {{minutes}} dk",
+    podcastTargetSeriesLabel: "Hedef",
     podcastActualLabel: "Gerçek uzunluk",
     podcastStoryCountLabel: "Haber sayısı",
     podcastEpisodeLabel: "#{{n}}",

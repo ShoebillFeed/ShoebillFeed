@@ -115,6 +115,9 @@ class PodcastEpisodeOut(BaseModel):
     news_item_ids: list[uuid.UUID] = []
     news_cluster_ids: list[uuid.UUID] = []
     duration_seconds: int | None = None
+    # The show's target at generation time, not its current setting. None
+    # for episodes generated before migration 0059.
+    target_length_minutes: int | None = None
     error_message: str | None = None
     created_at: datetime
     generated_at: datetime | None = None

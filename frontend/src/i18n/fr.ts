@@ -463,6 +463,7 @@ const fr = {
     podcastTrendDesc: "Durée réelle de l'épisode par rapport à l'objectif de l'émission, plus le nombre d'articles par épisode – l'émission atteint-elle systématiquement la durée configurée ? La ligne d'objectif reflète le réglage actuel de l'émission, pas nécessairement celui configuré lors de la génération des épisodes plus anciens.",
     podcastMinutesAxis: "Minutes",
     podcastTargetLabel: "Objectif : {{minutes}} min",
+    podcastTargetSeriesLabel: "Cible",
     podcastActualLabel: "Durée réelle",
     podcastStoryCountLabel: "Nombre d'articles",
     podcastEpisodeLabel: "n° {{n}}",

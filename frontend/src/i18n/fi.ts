@@ -463,6 +463,7 @@ const fi = {
     podcastTrendDesc: "Jakson todellinen pituus verrattuna ohjelman tavoitteeseen, sekä juttujen määrä jaksoa kohden – osuuko ohjelma johdonmukaisesti lähelle asetettua pituutta? Tavoiteviiva kuvastaa ohjelman nykyistä asetusta, ei välttämättä sitä, mikä oli asetettuna vanhempia jaksoja luotaessa.",
     podcastMinutesAxis: "Minuutit",
     podcastTargetLabel: "Tavoite: {{minutes}} min",
+    podcastTargetSeriesLabel: "Tavoite",
     podcastActualLabel: "Todellinen pituus",
     podcastStoryCountLabel: "Juttujen määrä",
     podcastEpisodeLabel: "#{{n}}",

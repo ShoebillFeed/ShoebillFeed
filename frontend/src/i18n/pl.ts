@@ -464,6 +464,7 @@ const pl = {
     podcastTrendDesc: "Rzeczywista długość odcinka w porównaniu z celem podcastu, plus liczba historii na odcinek – czy podcast konsekwentnie osiąga skonfigurowaną długość? Linia celu odzwierciedla bieżące ustawienie podcastu, niekoniecznie to, które było skonfigurowane przy generowaniu starszych odcinków.",
     podcastMinutesAxis: "Minuty",
     podcastTargetLabel: "Cel: {{minutes}} min",
+    podcastTargetSeriesLabel: "Cel",
     podcastActualLabel: "Rzeczywista długość",
     podcastStoryCountLabel: "Liczba historii",
     podcastEpisodeLabel: "#{{n}}",

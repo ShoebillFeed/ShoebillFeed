@@ -465,6 +465,7 @@ const uk = {
     podcastTrendDesc: "Фактична тривалість епізоду порівняно з цільовою для шоу, плюс кількість історій на епізод — чи стабільно шоу вкладається у налаштовану тривалість? Лінія цілі відображає поточне налаштування шоу, не обов'язково те, що було налаштоване під час генерації старіших епізодів.",
     podcastMinutesAxis: "Хвилини",
     podcastTargetLabel: "Ціль: {{minutes}} хв",
+    podcastTargetSeriesLabel: "Ціль",
     podcastActualLabel: "Фактична тривалість",
     podcastStoryCountLabel: "Кількість історій",
     podcastEpisodeLabel: "№{{n}}",

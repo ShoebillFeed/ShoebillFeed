@@ -748,12 +748,16 @@ def podcast_episode_trend(
     duration_seconds/news_item_ids yet -- see
     tasks/podcast_tasks.py::_run_generation), and oldest-to-newest
     reversal for left-to-right charting as podcast-episodes uses.
-    target_minutes is the show's *current* target_length_minutes, a
-    single reference value rather than a per-episode historical one --
-    PodcastEpisode doesn't record what target was configured at
-    generation time, so an episode generated before the show's target was
-    last edited is compared against today's target, not the one that
-    actually applied when it was made."""
+    Each episode carries the target that actually applied when it was
+    generated (PodcastEpisode.target_length_minutes, migration 0059), so
+    editing a show's target no longer retroactively changes what past
+    episodes are judged against. `target_minutes` remains the show's
+    *current* target, as the chart's reference line and the fallback for
+    episodes generated before 0059 -- those were never backfilled, since
+    inventing a target for them would recreate the same false history.
+    `targets_vary` says whether any episode in the window was made under a
+    different target, which is what tells the frontend a single reference
+    line would be misleading and a per-episode marker is needed."""
     show = db.scalar(
         select(PodcastShow).where(PodcastShow.id == show_id, PodcastShow.user_id == current_user.id)
     )
@@ -768,17 +772,23 @@ def podcast_episode_trend(
     ).all()
     episodes = list(reversed(episodes))
 
+    rows = [
+        {
+            "id": str(ep.id),
+            "generated_at": (ep.generated_at or ep.created_at).isoformat(),
+            "actual_minutes": round((ep.duration_seconds or 0) / 60, 1),
+            "story_count": len(ep.news_item_ids) + len(ep.news_cluster_ids),
+            # Falls back to the current setting for pre-0059 episodes, so
+            # the field is never null and the chart needs no second branch.
+            "target_minutes": ep.target_length_minutes or show.target_length_minutes,
+        }
+        for ep in episodes
+    ]
+
     return {
         "target_minutes": show.target_length_minutes,
-        "episodes": [
-            {
-                "id": str(ep.id),
-                "generated_at": (ep.generated_at or ep.created_at).isoformat(),
-                "actual_minutes": round((ep.duration_seconds or 0) / 60, 1),
-                "story_count": len(ep.news_item_ids) + len(ep.news_cluster_ids),
-            }
-            for ep in episodes
-        ],
+        "targets_vary": any(r["target_minutes"] != show.target_length_minutes for r in rows),
+        "episodes": rows,
     }
 
 

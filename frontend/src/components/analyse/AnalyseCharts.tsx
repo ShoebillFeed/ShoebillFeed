@@ -1450,13 +1450,32 @@ function PodcastEpisodeTrendChart({ showId }: { showId: string }) {
           allowDecimals={false}
           width={28}
         />
-        <ReferenceLine
-          yAxisId="left"
-          y={data.target_minutes}
-          stroke="#9ca3af"
-          strokeDasharray="4 4"
-          label={{ value: t("stats.podcastTargetLabel", { minutes: data.target_minutes }), fontSize: 10, fill: "#9ca3af", position: "insideTopRight" }}
-        />
+        {/* A flat reference line is only honest while every episode in the
+            window was made under the same target. Once the show's target has
+            been edited mid-history, each episode carries its own
+            (migration 0059) and the target becomes a stepped series --
+            drawing one line at today's value would misreport every episode
+            made before the change. */}
+        {data.targets_vary ? (
+          <Line
+            yAxisId="left"
+            type="stepAfter"
+            dataKey="target_minutes"
+            name={t("stats.podcastTargetSeriesLabel")}
+            stroke="#9ca3af"
+            strokeDasharray="4 4"
+            strokeWidth={2}
+            dot={false}
+          />
+        ) : (
+          <ReferenceLine
+            yAxisId="left"
+            y={data.target_minutes}
+            stroke="#9ca3af"
+            strokeDasharray="4 4"
+            label={{ value: t("stats.podcastTargetLabel", { minutes: data.target_minutes }), fontSize: 10, fill: "#9ca3af", position: "insideTopRight" }}
+          />
+        )}
         <Tooltip
           cursor={CURSOR_STYLE}
           wrapperStyle={WRAPPER_STYLE}
@@ -1466,6 +1485,7 @@ function PodcastEpisodeTrendChart({ showId }: { showId: string }) {
             return (
               <TooltipBox label={label as string}>
                 <TooltipRow color="#6366f1" name={t("stats.podcastActualLabel")} value={`${d.actual_minutes} min`} />
+                <TooltipRow color="#9ca3af" name={t("stats.podcastTargetSeriesLabel")} value={`${d.target_minutes} min`} />
                 <TooltipRow color="#f59e0b" name={t("stats.podcastStoryCountLabel")} value={d.story_count} />
               </TooltipBox>
             );

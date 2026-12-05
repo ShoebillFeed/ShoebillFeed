@@ -463,6 +463,7 @@ const sv = {
     podcastTrendDesc: "Faktisk avsnittslängd mot programmets mål, plus antal nyheter per avsnitt – landar programmet konsekvent nära den konfigurerade längden? Mållinjen speglar programmets nuvarande inställning, inte nödvändigtvis det som var inställt när äldre avsnitt genererades.",
     podcastMinutesAxis: "Minuter",
     podcastTargetLabel: "Mål: {{minutes}} min",
+    podcastTargetSeriesLabel: "Mål",
     podcastActualLabel: "Faktisk längd",
     podcastStoryCountLabel: "Antal nyheter",
     podcastEpisodeLabel: "#{{n}}",

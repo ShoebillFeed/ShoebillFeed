@@ -463,6 +463,7 @@ const ko = {
     podcastTrendDesc: "쇼의 목표 대비 실제 에피소드 길이와 에피소드당 이야기 수입니다. 쇼가 설정된 길이에 꾸준히 도달하고 있나요? 목표선은 쇼의 현재 설정을 반영하며, 이전 에피소드가 생성될 당시 설정과 반드시 같지는 않습니다.",
     podcastMinutesAxis: "분",
     podcastTargetLabel: "목표: {{minutes}}분",
+    podcastTargetSeriesLabel: "목표",
     podcastActualLabel: "실제 길이",
     podcastStoryCountLabel: "이야기 수",
     podcastEpisodeLabel: "#{{n}}",

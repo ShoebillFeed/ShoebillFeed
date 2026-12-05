@@ -463,6 +463,7 @@ const ja = {
     podcastTrendDesc: "番組の目標時間に対する実際のエピソード長と、エピソードごとのストーリー数を示します。番組は設定された長さに一貫して収まっていますか？目標ラインは番組の現在の設定を反映したもので、古いエピソードが生成された時点の設定とは限りません。",
     podcastMinutesAxis: "分",
     podcastTargetLabel: "目標: {{minutes}}分",
+    podcastTargetSeriesLabel: "目標",
     podcastActualLabel: "実際の長さ",
     podcastStoryCountLabel: "ストーリー数",
     podcastEpisodeLabel: "第{{n}}回",

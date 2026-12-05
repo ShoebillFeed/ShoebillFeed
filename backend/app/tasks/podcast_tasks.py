@@ -154,6 +154,12 @@ def _run_generation(db, settings, show: PodcastShow, episode: PodcastEpisode) ->
         from app.services.tts.factory import get_tts_provider
         from app.services.tts.audio_assembly import assemble_episode
 
+        # Snapshot what this run is aiming at before anything can change it.
+        # Set here rather than at either call site so a regenerate re-stamps
+        # the current target too -- it is a fresh generation against today's
+        # config, not a replay of the original one.
+        episode.target_length_minutes = show.target_length_minutes
+
         items = select_episode_items(db, show)
         if not items:
             raise ValueError("No news items matched this show's filters in the selected time window")

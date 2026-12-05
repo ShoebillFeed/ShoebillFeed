@@ -463,6 +463,7 @@ const hu = {
     podcastTrendDesc: "A tényleges epizódhossz a műsor célértékéhez képest, valamint a témák száma epizódonként – a műsor következetesen a beállított hosszhoz közel landol? A célvonal a műsor jelenlegi beállítását tükrözi, nem feltétlenül azt, ami a régebbi epizódok generálásakor volt beállítva.",
     podcastMinutesAxis: "Perc",
     podcastTargetLabel: "Cél: {{minutes}} perc",
+    podcastTargetSeriesLabel: "Cél",
     podcastActualLabel: "Tényleges hossz",
     podcastStoryCountLabel: "Témák száma",
     podcastEpisodeLabel: "#{{n}}",
