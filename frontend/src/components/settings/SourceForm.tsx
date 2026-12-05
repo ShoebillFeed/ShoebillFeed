@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, ChevronRight, ExternalLink, Wand2 } from "lucide-react";
+import { ChevronDown, ChevronRight, ExternalLink, Wand2, FlaskConical, CheckCircle2, AlertCircle } from "lucide-react";
 import { isAxiosError } from "axios";
 import type { Source, SourceCreate, SourceType } from "../../types/source";
 import { useCreateSource, useUpdateSource } from "../../hooks/useSources";
 import { sourcesApi } from "../../api/sources";
+import type { SourceTestResult } from "../../api/sources";
 import { cn } from "../../lib/utils";
 
 const SOURCE_TYPES: { id: SourceType; label: string }[] = [
@@ -50,9 +51,38 @@ export default function SourceForm({ source, onClose, existingSources }: Props) 
   const [isActive, setIsActive] = useState(source?.is_active ?? true);
   const [formError, setFormError] = useState<string | null>(null);
   const [robotsBlocked, setRobotsBlocked] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<SourceTestResult | null>(null);
 
-  const setConfigField = (key: string, value: string) =>
+  const setConfigField = (key: string, value: string) => {
+    // Any edit invalidates the last test: a result shown next to changed
+    // fields would claim a config that is no longer the one on screen.
+    setTestResult(null);
     setConfig((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleTest = async () => {
+    setTesting(true);
+    setTestResult(null);
+    setFormError(null);
+    const parsedConfig = Object.fromEntries(
+      Object.entries(config).filter(([, v]) => v.trim() !== "")
+    );
+    try {
+      setTestResult(await sourcesApi.test(type, parsedConfig));
+    } catch (err) {
+      // ok=false arrives as a 200, so reaching here means the request
+      // itself failed -- robots.txt (403), an unknown type (422), or the
+      // backend being unreachable.
+      if (isAxiosError(err) && err.response?.status === 403) {
+        setRobotsBlocked(true);
+      } else {
+        setTestResult({ ok: false, item_count: 0, preview: [], error: t("sourceForm.testFailed") });
+      }
+    } finally {
+      setTesting(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -157,6 +187,25 @@ export default function SourceForm({ source, onClose, existingSources }: Props) 
 
       {formError && <p className="text-sm text-red-500">{formError}</p>}
 
+      <div className="border-t border-gray-100 dark:border-gray-700 pt-3">
+        <button
+          type="button"
+          onClick={handleTest}
+          disabled={testing || (type === "scraper" && robotsBlocked)}
+          className={cn(
+            "flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded transition-colors",
+            testing || (type === "scraper" && robotsBlocked)
+              ? "bg-gray-100 text-gray-400 cursor-not-allowed dark:bg-gray-800 dark:text-gray-600"
+              : "bg-indigo-50 text-indigo-600 hover:bg-indigo-100 dark:bg-indigo-950 dark:text-indigo-400 dark:hover:bg-indigo-900"
+          )}
+        >
+          <FlaskConical size={14} className={testing ? "animate-pulse" : ""} />
+          {testing ? t("sourceForm.testing") : t("sourceForm.test")}
+        </button>
+        <p className="text-xs text-gray-400 dark:text-gray-500 mt-1.5">{t("sourceForm.testHint")}</p>
+        {testResult && <TestResultPanel result={testResult} />}
+      </div>
+
       <div className="flex gap-2 mt-2">
         <button type="button" onClick={onClose} className={cn(btnClass, "flex-1 bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300")}>
           {t("common.cancel")}
@@ -170,6 +219,63 @@ export default function SourceForm({ source, onClose, existingSources }: Props) 
         </button>
       </div>
     </form>
+  );
+}
+
+// Three outcomes, not two: a reachable feed that currently has no articles
+// is configured correctly and must not look like a failure, so it gets its
+// own amber "working, but empty" state rather than being folded into either
+// the green or the red one.
+function TestResultPanel({ result }: { result: SourceTestResult }) {
+  const { t } = useTranslation();
+
+  if (!result.ok) {
+    return (
+      <div className="mt-2.5 rounded border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 px-3 py-2.5 flex gap-2">
+        <AlertCircle size={15} className="text-red-500 shrink-0 mt-0.5" />
+        <div className="min-w-0 text-xs">
+          <p className="font-medium text-red-700 dark:text-red-300">{t("sourceForm.testFailedTitle")}</p>
+          {result.error && (
+            <p className="text-red-600 dark:text-red-400 mt-0.5 break-words">{result.error}</p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (result.item_count === 0) {
+    return (
+      <div className="mt-2.5 rounded border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 px-3 py-2.5 flex gap-2">
+        <AlertCircle size={15} className="text-amber-500 shrink-0 mt-0.5" />
+        <div className="text-xs">
+          <p className="font-medium text-amber-700 dark:text-amber-300">{t("sourceForm.testEmptyTitle")}</p>
+          <p className="text-amber-600 dark:text-amber-400 mt-0.5">{t("sourceForm.testEmptyHint")}</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-2.5 rounded border border-green-300 dark:border-green-800 bg-green-50 dark:bg-green-950/40 px-3 py-2.5">
+      <div className="flex gap-2 items-center">
+        <CheckCircle2 size={15} className="text-green-600 shrink-0" />
+        <p className="text-xs font-medium text-green-700 dark:text-green-300">
+          {t("sourceForm.testFound", { count: result.item_count })}
+        </p>
+      </div>
+      <ul className="mt-2 flex flex-col gap-1.5">
+        {result.preview.map((item, i) => (
+          <li key={i} className="text-xs border-t border-green-200 dark:border-green-900 pt-1.5">
+            <p className="font-medium text-gray-800 dark:text-gray-200 line-clamp-2">
+              {item.title || t("sourceForm.testUntitled")}
+            </p>
+            {item.snippet && (
+              <p className="text-gray-500 dark:text-gray-400 line-clamp-2 mt-0.5">{item.snippet}</p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

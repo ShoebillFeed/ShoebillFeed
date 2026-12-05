@@ -15,6 +15,17 @@ Sources with an identical `(source_type, config)` pair across different
 users are fetched once per cycle and fanned out to every subscriber — see
 {doc}`architecture`.
 
+## Testing a source before saving
+
+The source form's **Test** button (`POST /api/sources/test`, body
+`{source_type, config}`) runs the real fetcher once against whatever is
+currently in the form and reports the item count plus a short preview,
+without saving anything. Three outcomes are distinguished: it worked, it
+was reachable but currently has no articles (valid configuration, quiet
+feed), or it failed — with the fetcher's own error message, which for
+RSS/Atom usually names the fix. For `scraper` sources the site's
+`robots.txt` is checked first, exactly as when saving.
+
 ## Bulk import and export
 
 | Route | Format | Covers |

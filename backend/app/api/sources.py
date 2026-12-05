@@ -257,6 +257,35 @@ def import_sources(
     return [_with_count(db, s) for s in created]
 
 
+class SourceTestRequest(BaseModel):
+    source_type: str
+    config: dict
+
+
+@router.post("/test")
+def test_source(payload: SourceTestRequest, _: User = Depends(get_current_user)):
+    """Dry-run a candidate source config and report what it fetched.
+
+    Persists nothing -- the counterpart to /scraper/suggest, but for every
+    source type and without involving the LLM. A fetch that fails comes
+    back as 200 with ok=false and a message, because the form renders that
+    next to the fields; only an unknown source_type is a 422.
+    """
+    from app.services.source_test import test_source_config
+
+    source_type = payload.source_type.strip()
+    if payload.source_type == "scraper":
+        # Same gate as create_source/import_sources: never fetch a page the
+        # site's robots.txt puts off limits, not even to test it.
+        _check_scraper_robots(payload.config)
+
+    try:
+        result = test_source_config(source_type, payload.config)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return result.as_dict()
+
+
 class ScraperSuggestRequest(BaseModel):
     url: str
 

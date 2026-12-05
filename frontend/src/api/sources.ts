@@ -21,9 +21,22 @@ export const sourcesApi = {
     form.append("file", file);
     return client.post<Source[]>("/sources/import.opml", form).then((r) => r.data);
   },
+  // Dry-runs a candidate config without saving it. A fetch that fails comes
+  // back as 200 with ok=false, so only transport/auth errors throw here.
+  test: (source_type: string, config: Record<string, string>) =>
+    client
+      .post<SourceTestResult>("/sources/test", { source_type, config }, { timeout: 120_000 })
+      .then((r) => r.data),
   suggestScraperConfig: (url: string) =>
     client.post<ScraperSuggestion>("/sources/scraper/suggest", { url }, { timeout: 120_000 }).then((r) => r.data),
 };
+
+export interface SourceTestResult {
+  ok: boolean;
+  item_count: number;
+  preview: { title: string; url: string; snippet: string; published_at: string | null }[];
+  error: string | null;
+}
 
 export interface ScraperSuggestion {
   config: {
