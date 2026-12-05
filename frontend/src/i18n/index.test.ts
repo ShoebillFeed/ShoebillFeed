@@ -138,3 +138,49 @@ describe("changeLocale", () => {
     expect(i18n.t("common.loading")).toBe("Loading…");
   });
 });
+
+describe("plural forms", () => {
+  // These keys were originally written with an "(s)" hedge ("{{count}}
+  // feed(s)"), which the codebase's existing _one/_other convention already
+  // had a proper answer for -- and in German the hedge-free version was
+  // outright wrong, rendering "1 Einträge".
+  const CASES: Array<[string, string, string]> = [
+    ["sources.opmlImported", "1 Feed importiert", "3 Feeds importiert"],
+    ["sourceForm.testFound", "Funktioniert – 1 Eintrag gefunden", "Funktioniert – 3 Einträge gefunden"],
+  ];
+
+  it("resolves German singular and plural separately", async () => {
+    await changeLocale("de");
+    for (const [key, one, many] of CASES) {
+      expect(i18n.t(key, { count: 1 })).toBe(one);
+      expect(i18n.t(key, { count: 3 })).toBe(many);
+    }
+  });
+
+  it("resolves English singular and plural separately", async () => {
+    await changeLocale("en");
+    expect(i18n.t("sources.opmlImported", { count: 1 })).toBe("Imported 1 feed");
+    expect(i18n.t("sources.opmlImported", { count: 3 })).toBe("Imported 3 feeds");
+  });
+
+  it("leaves no un-suffixed form of a pluralised key behind", async () => {
+    // A leftover base key would silently win for some i18next versions and
+    // reintroduce the un-pluralised string.
+    await changeLocale("en");
+    for (const key of ["sources.opmlImported", "sourceForm.testFound", "stats.backlogCleared"]) {
+      expect(i18n.exists(key)).toBe(false);
+      expect(i18n.exists(`${key}_one`)).toBe(true);
+      expect(i18n.exists(`${key}_other`)).toBe(true);
+    }
+  });
+
+  it("never renders a literal (s) hedge in the pluralised keys", async () => {
+    for (const locale of ["en", "de", "fr", "nl", "da"]) {
+      await changeLocale(locale);
+      for (const key of ["sources.opmlImported", "sourceForm.testFound", "stats.backlogCleared"]) {
+        expect(i18n.t(key, { count: 1 })).not.toContain("(s)");
+        expect(i18n.t(key, { count: 3 })).not.toContain("(s)");
+      }
+    }
+  });
+});
