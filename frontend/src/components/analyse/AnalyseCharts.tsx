@@ -9,7 +9,8 @@ import {
   ComposedChart,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell, ReferenceLine,
 } from "recharts";
-import { format, parseISO } from "date-fns";
+import { parseISO } from "date-fns";
+import { formatShortDate } from "../../i18n/dateLocale";
 import { Check, Download, EyeOff, PauseCircle, Plus, RefreshCw, ThumbsUp, X } from "lucide-react";
 import { cn } from "../../lib/utils";
 import { Accordion } from "../ui/Accordion";
@@ -200,7 +201,7 @@ function CategoryBars({
 
 function fmtDate(iso: string, days: number) {
   try {
-    return format(parseISO(iso), days <= 7 ? "EEE d" : "MMM d");
+    return formatShortDate(parseISO(iso), days <= 7 ? "weekdayDay" : "monthDay");
   } catch {
     return iso;
   }
@@ -1308,7 +1309,7 @@ function EpisodeDetailPanel({ episode }: { episode: PodcastEpisodeStat }) {
     <div className="mt-3 p-3 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
         <span className="text-xs font-medium text-gray-700 dark:text-gray-300">
-          {format(parseISO(episode.generated_at), "MMM d, yyyy")}
+          {formatShortDate(parseISO(episode.generated_at), "fullDate")}
         </span>
         <span className="text-xs text-gray-400 dark:text-gray-500">
           {t("stats.storiesCount", { count: episode.total_stories })}
@@ -1349,7 +1350,7 @@ function PodcastEpisodesChart({ showId }: { showId: string }) {
   const chartData = data.map((ep) => {
     const row: Record<string, string | number> = {
       id: ep.id,
-      date: format(parseISO(ep.generated_at), "MMM d"),
+      date: formatShortDate(parseISO(ep.generated_at), "monthDay"),
       _total: ep.total_stories,
     };
     for (const cat of ep.categories) {
@@ -1895,15 +1896,15 @@ function TrendFilterPills({
 }
 
 // Trend range covers up to 10 years (see TREND_RANGE_OPTIONS below), well
-// past the point where the shared fmtDate's "MMM d" (no year) is
+// past the point where the shared fmtDate's month-and-day (no year) is
 // unambiguous -- a distinct formatter that adds the year once the range is
 // wide enough to actually span one.
 function fmtTrendDate(iso: string, days: number | null) {
   try {
     const d = parseISO(iso);
-    if (days !== null && days <= 7) return format(d, "EEE d");
-    if (days !== null && days <= 120) return format(d, "MMM d");
-    return format(d, "MMM d, yy");
+    if (days !== null && days <= 7) return formatShortDate(d, "weekdayDay");
+    if (days !== null && days <= 120) return formatShortDate(d, "monthDay");
+    return formatShortDate(d, "monthDayShortYear");
   } catch {
     return iso;
   }

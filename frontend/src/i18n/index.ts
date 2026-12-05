@@ -1,6 +1,7 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import en from "./en";
+import { loadDateLocale } from "./dateLocale";
 
 /**
  * `en.ts` is `as const`, so `typeof en` has literal types for every string
@@ -60,6 +61,9 @@ const LOCALE_LOADERS: Record<string, () => Promise<{ default: Translation }>> = 
 };
 
 export const FALLBACK_LOCALE = "en";
+
+/** Every locale the UI can display, `en` first. */
+export const SUPPORTED_LOCALES: string[] = [FALLBACK_LOCALE, ...Object.keys(LOCALE_LOADERS)];
 
 /** Every locale the UI can display, `en` included. */
 export function isSupportedLocale(code: string): boolean {
@@ -137,10 +141,19 @@ export async function loadLocale(code: string): Promise<void> {
   }
 }
 
-/** Loads a locale if needed, then switches to it. */
+/**
+ * Loads a locale if needed, then switches to it.
+ *
+ * Both halves of "a language" are loaded before the switch: the translation
+ * bundle and date-fns' locale for that language. In parallel, since neither
+ * depends on the other, and both *before* `changeLanguage()` -- that call is
+ * what re-renders the tree, and date-fns' locale is plain module state that
+ * fires no i18next event, so a late arrival would leave English timestamps
+ * under translated text until something else happened to re-render.
+ */
 export async function changeLocale(code: string | null): Promise<void> {
   const target = code && isSupportedLocale(code) ? code : detectBrowserLocale();
-  await loadLocale(target);
+  await Promise.all([loadLocale(target), loadDateLocale(target)]);
   if (i18n.language !== target) await i18n.changeLanguage(target);
 }
 
