@@ -45,11 +45,17 @@ export default defineConfig({
       },
       workbox: {
         importScripts: ["/push-sw.js"],
-        // Default 2 MiB precache cap -- the main bundle eagerly imports all
-        // 20+ i18n locale files (no per-language code-splitting), so fully
-        // populating every language's translations pushed it past that.
-        // Raised with headroom rather than tuned to the exact current size,
-        // so routine future key additions don't re-trip this.
+        // Default 2 MiB precache cap, which the main bundle used to exceed
+        // because it eagerly imported all 20+ i18n locale files. Those are
+        // separate chunks now (see i18n/index.ts), which brought the bundle
+        // back under the default -- the raise is kept as headroom rather
+        // than reverted, since tripping this cap fails the build outright
+        // rather than warning, and that is a bad thing to rediscover from a
+        // routine commit that happens to cross the line.
+        //
+        // Every locale chunk is still precached, so the set of languages
+        // available offline is unchanged by the split; what the split buys
+        // is first paint, which no longer waits on 20 unused translations.
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         runtimeCaching: [
           {

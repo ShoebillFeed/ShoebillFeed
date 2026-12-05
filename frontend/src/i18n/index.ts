@@ -1,27 +1,70 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
-import LanguageDetector from "i18next-browser-languagedetector";
 import en from "./en";
-import de from "./de";
-import fr from "./fr";
-import es from "./es";
-import it from "./it";
-import nl from "./nl";
-import pl from "./pl";
-import pt from "./pt";
-import ro from "./ro";
-import ru from "./ru";
-import uk from "./uk";
-import zh from "./zh";
-import ja from "./ja";
-import ko from "./ko";
-import tr from "./tr";
-import sv from "./sv";
-import da from "./da";
-import nb from "./nb";
-import fi from "./fi";
-import cs from "./cs";
-import hu from "./hu";
+
+/**
+ * `en.ts` is `as const`, so `typeof en` has literal types for every string
+ * ("Loading…", not `string`) and no other locale could ever satisfy it. This
+ * widens the leaves while keeping the key shape, which is the part worth
+ * checking: a locale file missing a key is a build error rather than a
+ * string that silently falls back to English at runtime.
+ */
+type Widen<T> = T extends string
+  ? string
+  : T extends number
+    ? number
+    : T extends boolean
+      ? boolean
+      : { [K in keyof T]: Widen<T[K]> };
+
+export type Translation = Widen<typeof en>;
+
+/**
+ * `en` is the only locale bundled eagerly, because it is the `fallbackLng`:
+ * it has to be available synchronously or the first paint renders raw keys
+ * ("feed.emptyTitle") until a chunk arrives. Every other locale is a dynamic
+ * import, which Vite emits as its own chunk and only fetches for the user
+ * who actually reads that language.
+ *
+ * Importing all 21 eagerly is what pushed the main bundle past Workbox's
+ * default 2 MiB precache cap (hence the raised
+ * `workbox.maximumFileSizeToCacheInBytes` in vite.config.ts), and it made
+ * every user download 20 translations they will never display.
+ *
+ * The loaders are spelled out one literal `import()` per locale rather than
+ * built from a template string: Vite needs a static specifier to emit a
+ * chunk per locale, and it means an arbitrary string can never be turned
+ * into a module path.
+ */
+const LOCALE_LOADERS: Record<string, () => Promise<{ default: Translation }>> = {
+  de: () => import("./de"),
+  fr: () => import("./fr"),
+  es: () => import("./es"),
+  it: () => import("./it"),
+  nl: () => import("./nl"),
+  pl: () => import("./pl"),
+  pt: () => import("./pt"),
+  ro: () => import("./ro"),
+  ru: () => import("./ru"),
+  uk: () => import("./uk"),
+  zh: () => import("./zh"),
+  ja: () => import("./ja"),
+  ko: () => import("./ko"),
+  tr: () => import("./tr"),
+  sv: () => import("./sv"),
+  da: () => import("./da"),
+  nb: () => import("./nb"),
+  fi: () => import("./fi"),
+  cs: () => import("./cs"),
+  hu: () => import("./hu"),
+};
+
+export const FALLBACK_LOCALE = "en";
+
+/** Every locale the UI can display, `en` included. */
+export function isSupportedLocale(code: string): boolean {
+  return code === FALLBACK_LOCALE || code in LOCALE_LOADERS;
+}
 
 function getStoredLocale(): string | undefined {
   try {
@@ -36,40 +79,77 @@ function getStoredLocale(): string | undefined {
   return undefined;
 }
 
-i18n
-  .use(LanguageDetector)
-  .use(initReactI18next)
-  .init({
-    resources: {
-      en: { translation: en },
-      de: { translation: de },
-      fr: { translation: fr },
-      es: { translation: es },
-      it: { translation: it },
-      nl: { translation: nl },
-      pl: { translation: pl },
-      pt: { translation: pt },
-      ro: { translation: ro },
-      ru: { translation: ru },
-      uk: { translation: uk },
-      zh: { translation: zh },
-      ja: { translation: ja },
-      ko: { translation: ko },
-      tr: { translation: tr },
-      sv: { translation: sv },
-      da: { translation: da },
-      nb: { translation: nb },
-      fi: { translation: fi },
-      cs: { translation: cs },
-      hu: { translation: hu },
-    },
-    lng: getStoredLocale(),
-    fallbackLng: "en",
-    interpolation: { escapeValue: false },
-    detection: {
-      order: ["navigator"],
-      caches: [],
-    },
-  });
+/**
+ * The locale the browser asks for, as a bare language code. Replaces
+ * i18next-browser-languagedetector (which was configured for exactly this:
+ * `order: ["navigator"], caches: []`) because the choice now has to be made
+ * *before* init -- it decides which chunk to fetch, and a plugin that runs
+ * during init is too late to be awaited.
+ *
+ * Walks the full `navigator.languages` preference list rather than only
+ * `navigator.language`, so someone whose first choice we don't translate
+ * still gets their second instead of falling straight to English.
+ */
+export function detectBrowserLocale(): string {
+  const candidates = navigator.languages?.length ? navigator.languages : [navigator.language];
+  for (const tag of candidates) {
+    const code = tag?.split("-")[0]?.toLowerCase();
+    if (code && isSupportedLocale(code)) return code;
+  }
+  return FALLBACK_LOCALE;
+}
+
+/** The locale to start in: an explicit stored choice, else the browser's. */
+export function resolveInitialLocale(): string {
+  const stored = getStoredLocale();
+  if (stored && isSupportedLocale(stored)) return stored;
+  return detectBrowserLocale();
+}
+
+i18n.use(initReactI18next).init({
+  // Only `en` is registered up front; the rest arrive via addResourceBundle
+  // in loadLocale() below.
+  resources: { en: { translation: en } },
+  // Deliberately started in the fallback rather than the target locale: with
+  // no bundle loaded yet, i18next would report the target language while
+  // serving English strings, and adding the bundle afterwards fires no
+  // `languageChanged`, so nothing would re-render. Starting in `en` means the
+  // switch to the real locale is a genuine language change.
+  lng: FALLBACK_LOCALE,
+  fallbackLng: FALLBACK_LOCALE,
+  interpolation: { escapeValue: false },
+});
+
+/** Fetches a locale's chunk and registers it. A no-op once loaded. */
+export async function loadLocale(code: string): Promise<void> {
+  if (code === FALLBACK_LOCALE) return;
+  if (i18n.hasResourceBundle(code, "translation")) return;
+  const load = LOCALE_LOADERS[code];
+  if (!load) return;
+  try {
+    const mod = await load();
+    i18n.addResourceBundle(code, "translation", mod.default, true, true);
+  } catch {
+    // A failed chunk fetch (offline, a stale service-worker manifest after a
+    // deploy) must not take the app down with it -- i18next keeps serving the
+    // eagerly-bundled fallback, which is a readable UI in the wrong language
+    // rather than a blank screen.
+  }
+}
+
+/** Loads a locale if needed, then switches to it. */
+export async function changeLocale(code: string | null): Promise<void> {
+  const target = code && isSupportedLocale(code) ? code : detectBrowserLocale();
+  await loadLocale(target);
+  if (i18n.language !== target) await i18n.changeLanguage(target);
+}
+
+/**
+ * Resolves once the starting locale is displayable. `main.tsx` awaits this
+ * before the first render: the alternative is painting English and flipping
+ * a frame later, which is worse than the few milliseconds a chunk costs --
+ * and the main bundle it was cut from is far larger than the chunk.
+ */
+export const i18nReady: Promise<void> = changeLocale(resolveInitialLocale());
 
 export default i18n;

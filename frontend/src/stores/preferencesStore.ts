@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import i18n from "../i18n";
+import { changeLocale } from "../i18n";
 
 export type Theme = "light" | "dark";
 
@@ -23,12 +23,12 @@ export const usePreferencesStore = create<PreferencesState>()(
       uiLocale: null,
       setUiLocale: (locale) => {
         set({ uiLocale: locale });
-        if (locale === null) {
-          const browserLang = navigator.language.split("-")[0];
-          i18n.changeLanguage(browserLang);
-        } else {
-          i18n.changeLanguage(locale);
-        }
+        // Goes through changeLocale rather than i18n.changeLanguage: the
+        // target locale's chunk may not be loaded yet, and switching before
+        // it is would leave the UI in English under the new language code.
+        // Resolving null back to the browser's preference is changeLocale's
+        // job too, so this no longer parses navigator.language itself.
+        void changeLocale(locale);
       },
     }),
     { name: "shoebill-feed-prefs" }
